@@ -13,6 +13,7 @@ public static class Picker
     const float RoadPickSlackPixels = 4;
     const float GridSnapFeet = 10;
     const float AngleSnapDegrees = 15;
+    const float SamePointMeters = 0.05f; // a cursor this close to the start has no direction of its own
 
     /// <summary>Priority: the selected road's Curve point, then Nodes, then roads.</summary>
     public static Pick At(RoadNetwork network, int? selectedRoad, Vector2 world, float pixelsPerMeter)
@@ -41,23 +42,30 @@ public static class Picker
     /// <summary>A Node or road under the cursor wins; otherwise grid/angle snapping (if on), then the 20° minimum.</summary>
     public static (RoadAnchor Anchor, Vector2 Point) SnapForDrawing(RoadNetwork network, bool snapEnabled, RoadAnchor? from, Vector2 world, float pixelsPerMeter)
     {
+        // A Node or road under the cursor wins, unless it is where this road starts (the cursor sits there right after a click).
         Pick pick = At(network, null, world, pixelsPerMeter);
-        if (pick.Kind == PickKind.Node)
-            return (new RoadAnchor.AtNode(pick.Id), network.Nodes[pick.Id].Position.ToGodot());
-        if (pick.Kind == PickKind.Road)
+        RoadAnchor? hit = pick.Kind switch
         {
-            RoadAnchor onRoad = NetworkEditor.SnapOntoRoad(network, pick.Id, pick.T);
-            return (onRoad, AnchorPoint(network, onRoad).ToGodot());
-        }
+            PickKind.Node => new RoadAnchor.AtNode(pick.Id),
+            PickKind.Road => NetworkEditor.SnapOntoRoad(network, pick.Id, pick.T),
+            _ => null,
+        };
+        if (hit is not null && hit != from)
+            return (hit, AnchorPoint(network, hit).ToGodot());
 
         CoreVector point = world.ToCore();
-        if (snapEnabled)
-            point = from is null ? SnapToGrid(point) : SnapAngleAndLength(AnchorPoint(network, from), point);
         if (from is not null)
         {
-            point = NetworkEditor.StretchToMinLength(AnchorPoint(network, from), point);
+            CoreVector origin = AnchorPoint(network, from);
+            if (CoreVector.Distance(point, origin) < SamePointMeters)
+                point = origin + SamePointMeters * ContinueDirection(network, from);
+            if (snapEnabled)
+                point = SnapAngleAndLength(origin, point);
+            point = NetworkEditor.StretchToMinLength(origin, point);
             point = NetworkEditor.ClampToMinAngle(network, from, point) ?? point;
         }
+        else if (snapEnabled)
+            point = SnapToGrid(point);
         return (new RoadAnchor.Free(point), point.ToGodot());
     }
 
@@ -74,6 +82,12 @@ public static class Picker
         RoadAnchor.Free f => f.Position,
         _ => throw new ArgumentOutOfRangeException(nameof(anchor)),
     };
+
+    /// <summary>Straight on from the road that ends at the start Node, if there is one.</summary>
+    static CoreVector ContinueDirection(RoadNetwork network, RoadAnchor from) =>
+        from is RoadAnchor.AtNode a && network.RoadsAt(a.NodeId) is [int road, ..]
+            ? -network.DirectionFrom(road, a.NodeId)
+            : CoreVector.UnitX;
 
     static CoreVector SnapAngleAndLength(CoreVector origin, CoreVector point)
     {

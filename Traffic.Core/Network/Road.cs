@@ -8,7 +8,7 @@ public static class RoadTypes
 {
     public static float DefaultWidth(RoadType type) => type switch
     {
-        RoadType.SingleLane => Units.FeetToMeters(24),
+        RoadType.SingleLane => Units.FeetToMeters(26),
         _ => throw new ArgumentOutOfRangeException(nameof(type)),
     };
 

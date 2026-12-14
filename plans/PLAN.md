@@ -193,7 +193,7 @@ Clicking a road with the Select tool highlights it, and the left toolbar **switc
 
 | Property | Applies to | Notes |
 |---|---|---|
-| **Width** (feet) | Every road type | Total pavement width. Defaults per type (e.g. single lane 24 ft, two lane 48 ft). Lane widths are the width split evenly across the lanes; a warning appears if a lane drops below 9 ft. The drawing, connectors and car positions update to match. |
+| **Width** (feet) | Every road type | Total pavement width. Defaults per type (e.g. single lane 26 ft, two lane 48 ft). Lane widths are the width split evenly across the lanes; a warning appears if a lane drops below 9 ft. The drawing, connectors and car positions update to match. |
 | **Bulb diameter** (feet) | Cul-de-sac | Size of the turnaround circle. Default 80 ft. |
 
 Road type is shown in the panel too and can be switched (e.g. upgrade a two lane road to divided) without redrawing.
@@ -527,7 +527,7 @@ Settings are saved with the map file, so each map keeps its own defaults **[A]**
 
 1. **Skeleton**: solution with `Traffic.Core`, `Traffic.Core.Tests` and the Godot project wired together; empty world with camera zoom/pan; fixed-timestep loop calling `Core`. Details: [MILESTONE_1.md](MILESTONE_1.md).
 2. **Roads v1**: left road toolbar, Node/Curve point model, draw single-lane roads, connect and split at Nodes, drag Curve points, delete/merge Nodes, Road Properties panel (width, delete), render with markings, save/load. Details: [MILESTONE_2.md](MILESTONE_2.md).
-3. **Cars v1**: road ends with generator/sink rates and default speed limit, speed limit signs and driver limit memory, A\* routing, IDM following, simple uncontrolled junctions.
+3. **Cars v1**: road ends with generator/sink rates and default speed limit, speed limit signs and driver limit memory, A\* routing, IDM following, simple uncontrolled junctions. Details: [MILESTONE_3.md](MILESTONE_3.md).
 4. **Road types**: multi-lane, divided, one-way (with merging where one-way roads join), turn lanes, cul-de-sacs, curves, transitions. Cars need lane changes to use these, so this milestone also brings **MOBIL lane changes** and **strategic lane targeting**, with every driver using the same default (average) parameters until milestone 5. Moved ahead of personalities at Richard's request (2026-12-14).
 5. **Personalities**: trait model, car specs, parameter mapping (traits now tune the MOBIL and lane-targeting behavior from milestone 4), Car Properties panel.
 6. **Junction control (signs only)**: stop signs, yield signs, all-way stop (with the car-on-the-right tie rule), unprotected left turns yielding to oncoming traffic. No traffic lights yet.

@@ -13,7 +13,7 @@ public static class MarkingLayout
     public const float LineWidth = 4f / 12 * Units.MetersPerFoot; // 4 in
     const float DashLength = 10 * Units.MetersPerFoot;
     const float DashGap = 30 * Units.MetersPerFoot;
-    const float EdgeLineInset = 1 * Units.MetersPerFoot;
+    const float EdgeLineInset = 2 * Units.MetersPerFoot; // 2 ft of asphalt outside each edge line
 
     /// <summary>SingleLane roads: dashed yellow center line (passing allowed), solid white edge lines.
     /// Lines stop short of intersections so none run through them.</summary>

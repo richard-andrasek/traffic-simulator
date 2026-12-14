@@ -123,7 +123,7 @@ Setters are `internal`: only `NetworkEditor` and `MapFile` change the network. T
 | `RoadType Type` | `enum RoadType { SingleLane }` for now; the other types arrive in milestone 4. Saved as a string. |
 | `float Width` | Total pavement width, meters. |
 
-`RoadType` defaults live next to the enum: `DefaultWidth(SingleLane)` = 24 ft, `LaneCount(SingleLane)` = 2 (one each way). The Settings… dialog takes over the defaults in a later milestone.
+`RoadType` defaults live next to the enum: `DefaultWidth(SingleLane)` = 26 ft, `LaneCount(SingleLane)` = 2 (one each way). The Settings… dialog takes over the defaults in a later milestone.
 
 ### `RoadNetwork`
 | Member | Meaning |
@@ -227,9 +227,9 @@ For a `SingleLane` road (one lane each way):
 | Line | Where | Style |
 |---|---|---|
 | Center | On the centerline | **Yellow, dashed**: 10 ft line, 30 ft gap (US standard), pattern starting at Node A. Passing allowed (PLAN section 8.2). |
-| Edges | `Width / 2 − 1 ft` from the centerline, both sides | **White, solid** |
+| Edges | `Width / 2 − 2 ft` from the centerline, both sides | **White, solid** |
 
-Trimming: at a Node with **3+ roads**, every marking on its roads stops `JoinRadius` short of the Node, so no lines run through the intersection. At joints and road ends nothing is trimmed. Constants `DashLengthFeet = 10`, `DashGapFeet = 30`, `EdgeLineInsetFeet = 1`.
+Trimming: at a Node with **3+ roads**, every marking on its roads stops `JoinRadius` short of the Node, so no lines run through the intersection. At joints and road ends nothing is trimmed. Constants `DashLengthFeet = 10`, `DashGapFeet = 30`, `EdgeLineInsetFeet = 2`.
 
 ### `MapFile` (Persistence)
 `void Save(RoadNetwork, Stream)` and `RoadNetwork Load(Stream)`, with `System.Text.Json`. All values in **SI** (meters):
@@ -415,7 +415,7 @@ Redrawn every frame (it's small): hover outline (light blue), selected road outl
 5. ✅ **Confirmed: Moving a Node moves the end of every road attached to it.** Each road's Curve point moves by half as much, so a straight road stays straight: drag the top Node of a vertical road up and to the right, and the road tilts with it.
 6. ✅ **Confirmed: Drags that break a rule are refused** rather than splitting or allowing overlaps.
 7. ✅ **Confirmed: Map files use the `.traffic` extension** with JSON inside, all values in **meters** (SI) for simpler math. Everything the user sees stays US/imperial: feet now, and mph for speeds from milestone 3. Conversion happens only at the UI boundary, through Core's `Units` class; Core and save files never store feet or mph.
-8. ✅ **Confirmed: Center line dashes are 10 ft with 30 ft gaps; edge lines 1 ft in from the pavement edge; lines 4 in wide.** Good enough for now; markings get more attention in later milestones (multi-lane roads, turn lanes, stop lines).
+8. ✅ **Confirmed: Center line dashes are 10 ft with 30 ft gaps; edge lines 2 ft in from the pavement edge; lines 4 in wide.** (Changed 2026-12-14 from 1 ft so about 2 ft of asphalt shows outside each edge line; the default single-lane width went from 24 to 26 ft so the painted lanes stay 11 ft. Real shoulders come later.) Good enough for now; markings get more attention in later milestones (multi-lane roads, turn lanes, stop lines).
 
 ---
 
@@ -431,5 +431,5 @@ The code follows this plan, with these simplifications:
 - **No input map additions**: Enter, Esc and Delete/Backspace are read directly in the tools; File shortcuts are the menu's accelerators (Ctrl+N, Ctrl+O, Ctrl+S, and Ctrl+Shift+S for Save As).
 - **Saving writes to `name.traffic.tmp` first** and then replaces the file, so a failed save never damages an existing map.
 - **Ending a road on a road near its end snaps instead of being refused** (Richard, 2026-12-14). A point closer than 20 ft to either end of the road would leave a piece that's too short, so `NetworkEditor.SnapOntoRoad` changes it. Within 10 ft of the end, it snaps to that end's Node. Between 10 and 20 ft, it slides out to 20 ft from the end. The same applies when you start a road on a road, and when you double-click to split one.
-- **A road being drawn is never shorter than 20 ft** (Richard, 2026-12-14). If the cursor is closer than that to the start point, `NetworkEditor.StretchToMinLength` extends the ghost to 20 ft in the cursor's direction, and clicking places that 20 ft road, so "Road too short" doesn't appear while drawing to empty ground. It can still appear when the end is on an existing Node, or when a crossing would leave a short piece.
+- **A road being drawn is never shorter than 20 ft** (Richard, 2026-12-14). If the cursor is closer than that to the start point, `NetworkEditor.StretchToMinLength` extends the ghost to 20 ft in the cursor's direction, and clicking places that 20 ft road, so "Road too short" doesn't appear while drawing to empty ground. Right after a click the cursor sits on the new start Node; that Node (and the road just drawn) no longer counts as a snap target for the next road, and the ghost continues straight on from the last road. It can still appear when the end is on an existing Node, or when a crossing would leave a short piece.
 - Markings are drawn at least 1.5 px wide, since 1 px lines dropped out in testing at the default zoom.
