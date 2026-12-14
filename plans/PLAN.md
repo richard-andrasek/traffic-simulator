@@ -526,7 +526,7 @@ Settings are saved with the map file, so each map keeps its own defaults **[A]**
 ## 10. Milestones
 
 1. **Skeleton**: solution with `Traffic.Core`, `Traffic.Core.Tests` and the Godot project wired together; empty world with camera zoom/pan; fixed-timestep loop calling `Core`. Details: [MILESTONE_1.md](MILESTONE_1.md).
-2. **Roads v1**: left road toolbar, Node/Curve point model, draw single-lane roads, connect and split at Nodes, drag Curve points, delete/merge Nodes, Road Properties panel (width, delete), render with markings, save/load.
+2. **Roads v1**: left road toolbar, Node/Curve point model, draw single-lane roads, connect and split at Nodes, drag Curve points, delete/merge Nodes, Road Properties panel (width, delete), render with markings, save/load. Details: [MILESTONE_2.md](MILESTONE_2.md).
 3. **Cars v1**: road ends with generator/sink rates and default speed limit, speed limit signs and driver limit memory, A\* routing, IDM following, simple uncontrolled junctions.
 4. **Personalities**: trait model, car specs, parameter mapping, MOBIL lane changes, strategic lane targeting, Car Properties panel.
 5. **Road types**: multi-lane, divided, one-way (with merging where one-way roads join), turn lanes, cul-de-sacs, curves, transitions.

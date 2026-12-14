@@ -82,6 +82,8 @@ E:\Projects\Traffic\
 
 ## 4. Setup steps
 
+> Done 2026-12-14: all these files already exist in `E:\Projects\Traffic`. The steps below are kept as a record of how they were made.
+
 1. **Create the Godot project.** In the Godot 4.8 .NET project manager, create a project named `Traffic.Godot` in `E:\Projects\Traffic\Traffic.Godot` (Compatibility or Forward+ renderer; Forward+ keeps the later 3D view open). Create a C# script once so Godot generates `Traffic.Godot.csproj`.
 2. **Edit `Traffic.Godot.csproj`** so it looks like this (Godot's generated file plus the reference):
    ```xml
@@ -103,12 +105,14 @@ E:\Projects\Traffic\
    dotnet sln add Traffic.Core Traffic.Core.Tests Traffic.Godot\Traffic.Godot.csproj
    ```
    Delete the template's `Class1.cs` and `UnitTest1.cs`. Remove `TargetFramework` / `Nullable` / `ImplicitUsings` from the generated `.csproj` files, since `Directory.Build.props` sets them.
-4. **Check Godot's Build button.** Godot looks for a solution next to its project by default. If its build fails to find one, set Project Settings → Dotnet → Project → Solution Directory to `..` (the root solution), or let Godot create its own `Traffic.Godot.sln`, which already includes the Core reference through the `.csproj`. Either works; the root solution is still what the IDE and `dotnet test` use.
+4. **Godot's Build button** needs no setup: Godot 4.8 builds `Traffic.Godot.csproj` directly, without a solution file (checked 2026-12-14). On first open Godot adds a `.cs.uid` file next to each script and a `<TargetFramework>` line to `Traffic.Godot.csproj`; both are normal, commit them.
 5. **Window settings** (Project Settings → Display → Window): title "Traffic Simulator", size 1600 × 900, resizable. Main scene: `Main.tscn`.
 
 ---
 
 ## 5. Traffic.Core
+
+Namespace: `Traffic.Core` for both classes (not `Traffic.Core.Simulation`, which would clash with the `Simulation` class).
 
 Only the simulation clock and an empty simulation are needed now. No units, random numbers, settings or network classes until a milestone uses them.
 
@@ -176,7 +180,7 @@ Main (Node2D, Main.cs)
 ### `Main.cs`
 - Creates one `Simulation` in `_Ready`.
 - `_Process(delta)`: `simulation.Advance(delta)`, then updates the Status label (time as hh:mm:ss).
-- Buttons and the `toggle_pause` action set `Clock.Paused` / `Clock.SpeedMultiplier`. The play/pause button shows ▶ or ❚❚.
+- Buttons and the `toggle_pause` action set `Clock.Paused` / `Clock.SpeedMultiplier`. The play/pause button shows ▶ or ❚❚. Bar buttons have focus mode None, so Space never also presses a focused button.
 - Uses `_Process` rather than `_PhysicsProcess`: Core's clock decides the step count, so Godot's physics tick isn't involved.
 
 ### `CameraController.cs` (on the `Camera2D`)
@@ -197,7 +201,7 @@ Named constants, since they'll be tuned:
 
 ### `GroundView.cs`
 - Fills the visible area with light green (`#A8C98F`, tweakable) in `_Draw`.
-- Grid lines at 10 ft, 100 ft and 1 000 ft (3.048 m, 30.48 m, 304.8 m). Draw only levels whose spacing on screen is at least `MinGridPixelSpacing = 8` px; the coarser the level, the darker the line. Line width is divided by zoom so lines stay 1 px.
+- Grid lines at 10 ft, 100 ft and 1 000 ft (3.048 m, 30.48 m, 304.8 m). Draw only levels whose spacing on screen is at least `MinGridPixelSpacing = 8` px; the coarser the level, the darker the line. A level fades in between 8 px and `FullGridPixelSpacing = 24` px so lines don't pop in. Lines use width −1, Godot's always-1-px line, so no division by zoom is needed.
 - Redraws (`QueueRedraw`) when the camera moves or zooms, drawing only the visible area.
 
 ### Input map (`project.godot` → Input Map)
@@ -237,4 +241,4 @@ Roads, Nodes, Curve points, markings, the left toolbar, top bar, Settings…/Dri
 
 - **Godot.NET.Sdk version**: `4.8.0` is published on NuGet and matches Godot 4.8 stable; if the editor generates a different version string, keep the editor's.
 - **Solution format**: .NET 10 creates `Traffic.slnx` by default. VS 2026 and Rider open it; if your IDE doesn't, use `dotnet new sln --format sln` instead.
-- **Godot Build button**: see setup step 4.
+- **Godot Build button**: no setup needed (setup step 4).
