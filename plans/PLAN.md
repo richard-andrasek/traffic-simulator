@@ -528,8 +528,8 @@ Settings are saved with the map file, so each map keeps its own defaults **[A]**
 1. **Skeleton**: solution with `Traffic.Core`, `Traffic.Core.Tests` and the Godot project wired together; empty world with camera zoom/pan; fixed-timestep loop calling `Core`. Details: [MILESTONE_1.md](MILESTONE_1.md).
 2. **Roads v1**: left road toolbar, Node/Curve point model, draw single-lane roads, connect and split at Nodes, drag Curve points, delete/merge Nodes, Road Properties panel (width, delete), render with markings, save/load. Details: [MILESTONE_2.md](MILESTONE_2.md).
 3. **Cars v1**: road ends with generator/sink rates and default speed limit, speed limit signs and driver limit memory, A\* routing, IDM following, simple uncontrolled junctions.
-4. **Personalities**: trait model, car specs, parameter mapping, MOBIL lane changes, strategic lane targeting, Car Properties panel.
-5. **Road types**: multi-lane, divided, one-way (with merging where one-way roads join), turn lanes, cul-de-sacs, curves, transitions.
+4. **Road types**: multi-lane, divided, one-way (with merging where one-way roads join), turn lanes, cul-de-sacs, curves, transitions. Cars need lane changes to use these, so this milestone also brings **MOBIL lane changes** and **strategic lane targeting**, with every driver using the same default (average) parameters until milestone 5. Moved ahead of personalities at Richard's request (2026-12-14).
+5. **Personalities**: trait model, car specs, parameter mapping (traits now tune the MOBIL and lane-targeting behavior from milestone 4), Car Properties panel.
 6. **Junction control (signs only)**: stop signs, yield signs, all-way stop (with the car-on-the-right tie rule), unprotected left turns yielding to oncoming traffic. No traffic lights yet.
 7. **Traffic lights** (section 6). Big enough to split into steps, each runnable on its own:
    1. **Signal model in Core**: a light controller per intersection Node, a state machine of phases (green, yellow, all-red), driven by the fixed simulation tick. Unit tests for phase sequencing and timing.

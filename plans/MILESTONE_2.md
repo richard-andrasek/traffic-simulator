@@ -120,7 +120,7 @@ Setters are `internal`: only `NetworkEditor` and `MapFile` change the network. T
 | `int Id` | |
 | `int NodeA`, `int NodeB` | End Node ids. Drawing direction is A → B. |
 | `Vector2 CurvePoint` | The handle. The road passes through it (section `RoadCurve`). Starts at the midpoint of A and B. |
-| `RoadType Type` | `enum RoadType { SingleLane }` for now; the other types arrive in milestone 5. Saved as a string. |
+| `RoadType Type` | `enum RoadType { SingleLane }` for now; the other types arrive in milestone 4. Saved as a string. |
 | `float Width` | Total pavement width, meters. |
 
 `RoadType` defaults live next to the enum: `DefaultWidth(SingleLane)` = 24 ft, `LaneCount(SingleLane)` = 2 (one each way). The Settings… dialog takes over the defaults in a later milestone.
@@ -396,7 +396,7 @@ Redrawn every frame (it's small): hover outline (light blue), selected road outl
 ## 9. Not in this milestone
 
 - **Undo/redo**: PLAN lists it under polish (milestone 10). Because every edit already goes through `NetworkEditor` and the network has `Clone()`, undo can later be added as a stack of snapshots taken before each edit.
-- Other road types, road type switching, transitions, cul-de-sacs (milestone 5).
+- Other road types, road type switching, transitions, cul-de-sacs (milestone 4).
 - Lanes, connectors, generator/sink rates, default speed limits, speed limit signs, cars (milestone 3).
 - Junction control of any kind (milestones 6–8). New intersections are simply uncontrolled.
 - Settings… and Driver… dialogs, sample maps, LOD beyond hiding markings, spatial index.
