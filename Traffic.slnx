@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="Traffic.Core.Tests/Traffic.Core.Tests.csproj" />
+  <Project Path="Traffic.Core/Traffic.Core.csproj" />
+  <Project Path="Traffic.Godot/Traffic.Godot.csproj" />
+</Solution>
