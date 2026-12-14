@@ -1,32 +1,42 @@
 using Godot;
 using Traffic.Core;
 
-/// <summary>Owns the Simulation, drives it each frame and runs the bottom bar.</summary>
+/// <summary>Owns the Simulation and editor state, drives the simulation each frame and runs the bottom bar.</summary>
 public partial class Main : Node2D
 {
-    const string BarPath = "UI/BottomBar/HBox/";
+    const string BarPath = "UI/Layout/BottomBar/HBox/";
 
-    Simulation simulation = null!;
+    public Simulation Simulation { get; } = new();
+    public EditorState State { get; } = new();
+
     Button playPause = null!;
     Label status = null!;
+    TopBar topBar = null!;
 
     public override void _Ready()
     {
-        simulation = new Simulation();
+        GetTree().AutoAcceptQuit = false; // closing the window asks about unsaved changes first
+        GetNode<RoadsView>("Roads").Init(this);
+        GetNode<SelectTool>("SelectTool").Init(this);
+        GetNode<DrawRoadTool>("DrawRoadTool").Init(this);
+        GetNode<LeftToolbar>("UI/Layout/Middle/LeftToolbar").Init(this);
+        topBar = GetNode<TopBar>("UI/Layout/TopBar");
+        topBar.Init(this);
+
         playPause = GetNode<Button>(BarPath + "PlayPause");
         status = GetNode<Label>(BarPath + "Status");
-
         playPause.Pressed += TogglePause;
         foreach (int speed in new[] { 1, 2, 4, 8 })
-            GetNode<Button>($"{BarPath}Speed{speed}x").Pressed += () => simulation.Clock.SpeedMultiplier = speed;
+            GetNode<Button>($"{BarPath}Speed{speed}x").Pressed += () => Simulation.Clock.SpeedMultiplier = speed;
     }
 
     // _Process, not _PhysicsProcess: Core's clock decides how many fixed steps to run.
     public override void _Process(double delta)
     {
-        simulation.Advance(delta);
-        var time = TimeSpan.FromSeconds(simulation.SimTimeSeconds);
-        status.Text = $"Time {(int)time.TotalHours:00}:{time:mm\\:ss}   Tick {simulation.Tick}";
+        State.Prune(Simulation.Network);
+        Simulation.Advance(delta);
+        var time = TimeSpan.FromSeconds(Simulation.SimTimeSeconds);
+        status.Text = $"Time {(int)time.TotalHours:00}:{time:mm\\:ss}   Tick {Simulation.Tick}";
     }
 
     public override void _UnhandledInput(InputEvent @event)
@@ -35,9 +45,15 @@ public partial class Main : Node2D
             TogglePause();
     }
 
+    public override void _Notification(int what)
+    {
+        if (what == NotificationWMCloseRequest)
+            topBar.Guard(() => GetTree().Quit());
+    }
+
     void TogglePause()
     {
-        simulation.Clock.Paused = !simulation.Clock.Paused;
-        playPause.Text = simulation.Clock.Paused ? "▶" : "❚❚";
+        Simulation.Clock.Paused = !Simulation.Clock.Paused;
+        playPause.Text = Simulation.Clock.Paused ? "▶" : "❚❚";
     }
 }

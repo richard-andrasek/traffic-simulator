@@ -14,7 +14,7 @@ Still no cars. The point is a road network you can draw, reshape, delete, save a
 
 - [ ] `dotnet build` builds all three projects with no errors or warnings, and `dotnet test` passes.
 - [ ] The left toolbar shows **Select**, **Single lane** and a **Snap** checkbox.
-- [ ] With Single lane active: click, click, click draws a chain of straight roads; double-click or Enter finishes; Esc cancels the road in progress. A ghost road follows the mouse at its real width.
+- [ ] With Single lane active: click, click, click draws a chain of straight roads; double-click or Enter finishes the chain; Esc drops the ghost road and returns to Select (Select highlighted). A ghost road follows the mouse at its real width.
 - [ ] The ghost turns red, with a reason next to the cursor, for a road that's too short or would loop back onto its own Node. Clicking a red ghost does nothing.
 - [ ] Drawing a road less than 20° from another road at its start Node swings the ghost out to exactly 20° on that side instead of refusing it.
 - [ ] Clicking on an existing Node joins the new road there. Clicking on the middle of a road splits it and joins there (a T). Drawing straight across a road splits both at the crossing (a +).
@@ -337,7 +337,7 @@ Active when the Single lane button is pressed.
 - Mouse move: ask `Picker` for the anchor, then `CheckAddRoad(previous, anchor)` for the ghost color and tooltip.
 - Click: if allowed, `AddRoad`; the returned Node becomes the start of the next road. The first click just sets the start anchor (no road yet). Clicking a red ghost does nothing.
 - Double-click (Godot sends it as the second press with `DoubleClick = true`) or Enter: finish the chain; the road from the first click of the double-click is kept.
-- Esc: drop the road in progress (roads already placed stay); a second Esc switches to Select.
+- Esc: drop the ghost road (roads already placed stay) and switch back to Select, whether or not a road was started (Richard, 2026-12-14).
 
 ### `SelectTool.cs`
 - Click: select what `Picker` returns (road or Node), or clear the selection on empty ground.
@@ -416,3 +416,20 @@ Redrawn every frame (it's small): hover outline (light blue), selected road outl
 6. ✅ **Confirmed: Drags that break a rule are refused** rather than splitting or allowing overlaps.
 7. ✅ **Confirmed: Map files use the `.traffic` extension** with JSON inside, all values in **meters** (SI) for simpler math. Everything the user sees stays US/imperial: feet now, and mph for speeds from milestone 3. Conversion happens only at the UI boundary, through Core's `Units` class; Core and save files never store feet or mph.
 8. ✅ **Confirmed: Center line dashes are 10 ft with 30 ft gaps; edge lines 1 ft in from the pavement edge; lines 4 in wide.** Good enough for now; markings get more attention in later milestones (multi-lane roads, turn lanes, stop lines).
+
+---
+
+## 11. As built (2026-12-14)
+
+The code follows this plan, with these simplifications:
+
+- **`NetworkEditor` is a static class** whose edits take the network as their first argument and return `null` when done or the refusal reason. There are no separate `Check…` methods: to preview an edit (ghost color, greyed-out Delete node), run it on `network.Clone()`.
+- **`ClampToMinAngle(network, RoadAnchor from, target)`** takes the anchor rather than a Node id, so the 20° swing also works when a road starts on the middle of an existing road.
+- **No `RoadShapes` class.** Godot draws each road as one thick polyline along the flattened centerline, which needs no outline polygon. `JoinRadius` lives on `RoadNetwork`. A small internal `Geometry/Polyline.cs` holds the shared polyline math (slice, length, segment crossing).
+- **No "merge would make a loop" rule.** It can't happen without two roads between the same Nodes, which the "already joined" rule prevents; a merged road that would end where it starts is caught by the loop rule anyway.
+- **No `EditorOverlay`**: each tool draws its own overlay (`SelectTool`: hover, selection, handles; `DrawRoadTool`: ghost, snap dot, refusal text). Road Properties and Node Properties are built inside `LeftToolbar.cs` rather than separate panel scripts, and the toolbar UI is built in code.
+- **No input map additions**: Enter, Esc and Delete/Backspace are read directly in the tools; File shortcuts are the menu's accelerators (Ctrl+N, Ctrl+O, Ctrl+S, and Ctrl+Shift+S for Save As).
+- **Saving writes to `name.traffic.tmp` first** and then replaces the file, so a failed save never damages an existing map.
+- **Ending a road on a road near its end snaps instead of being refused** (Richard, 2026-12-14). A point closer than 20 ft to either end of the road would leave a piece that's too short, so `NetworkEditor.SnapOntoRoad` changes it. Within 10 ft of the end, it snaps to that end's Node. Between 10 and 20 ft, it slides out to 20 ft from the end. The same applies when you start a road on a road, and when you double-click to split one.
+- **A road being drawn is never shorter than 20 ft** (Richard, 2026-12-14). If the cursor is closer than that to the start point, `NetworkEditor.StretchToMinLength` extends the ghost to 20 ft in the cursor's direction, and clicking places that 20 ft road, so "Road too short" doesn't appear while drawing to empty ground. It can still appear when the end is on an existing Node, or when a crossing would leave a short piece.
+- Markings are drawn at least 1.5 px wide, since 1 px lines dropped out in testing at the default zoom.

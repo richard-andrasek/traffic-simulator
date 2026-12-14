@@ -1,9 +1,9 @@
 using Godot;
+using Traffic.Core;
 
 /// <summary>Zoom toward the cursor and pan. 1 world unit = 1 m, so Zoom is pixels per meter.</summary>
 public partial class CameraController : Camera2D
 {
-    const float MetersPerFoot = 0.3048f;
     const float MaxViewWidthFeet = 10_560; // 2 miles
     const float MinViewWidthFeet = 50;
     const float StartViewWidthFeet = 1_000;
@@ -12,7 +12,7 @@ public partial class CameraController : Camera2D
 
     float ViewportWidth => GetViewportRect().Size.X;
 
-    float ZoomForViewWidth(float feet) => ViewportWidth / (feet * MetersPerFoot);
+    float ZoomForViewWidth(float feet) => ViewportWidth / (feet * Units.MetersPerFoot);
 
     public override void _Ready() => Zoom = Vector2.One * ZoomForViewWidth(StartViewWidthFeet);
 

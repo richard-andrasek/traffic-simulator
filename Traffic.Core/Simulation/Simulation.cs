@@ -1,9 +1,12 @@
 namespace Traffic.Core;
 
-/// <summary>The object the view talks to. Empty world for now.</summary>
+/// <summary>The object the view talks to.</summary>
 public sealed class Simulation
 {
     public SimulationClock Clock { get; } = new();
+
+    /// <summary>Replaced as a whole by File ▸ New and Open.</summary>
+    public RoadNetwork Network { get; set; } = new();
 
     /// <summary>Fixed steps run so far.</summary>
     public long Tick { get; private set; }

@@ -1,9 +1,9 @@
 using Godot;
+using Traffic.Core;
 
 /// <summary>Light green ground with a 10 / 100 / 1000 ft grid, drawn only over the visible area.</summary>
 public partial class GroundView : Node2D
 {
-    const float MetersPerFoot = 0.3048f;
     const float MinGridPixelSpacing = 8;   // a grid level is hidden below this on-screen spacing...
     const float FullGridPixelSpacing = 24; // ...and fades in until fully visible at this spacing
     static readonly Color GroundColor = new("#A8C98F");
@@ -28,7 +28,7 @@ public partial class GroundView : Node2D
 
         foreach (var (spacingFeet, alpha) in GridLevels)
         {
-            float spacing = spacingFeet * MetersPerFoot;
+            float spacing = spacingFeet * Units.MetersPerFoot;
             float fade = Mathf.Clamp(Mathf.InverseLerp(MinGridPixelSpacing, FullGridPixelSpacing, spacing * pixelsPerMeter), 0, 1);
             if (fade <= 0)
                 continue;

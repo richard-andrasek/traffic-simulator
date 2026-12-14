@@ -1,0 +1,358 @@
+using System.Numerics;
+
+namespace Traffic.Core;
+
+/// <summary>
+/// Every change to a RoadNetwork, and the rules it must keep. Each edit runs on a clone, is checked,
+/// and only then replaces the real network's contents. Edits return null when done, or the reason they
+/// were refused (the network is then untouched). To preview an edit, run it on network.Clone().
+/// </summary>
+public static class NetworkEditor
+{
+    public const float MinRoadLengthFeet = 20;
+    public const float MinJunctionAngleDegrees = 20;
+    public const float MinRoadWidthFeet = 10;
+    public const float MaxRoadWidthFeet = 100;
+
+    const float MinRoadLength = MinRoadLengthFeet * Units.MetersPerFoot;
+    const float MinJunctionAngle = MinJunctionAngleDegrees * MathF.PI / 180;
+    const float AngleTolerance = 1e-4f;      // radians; lets a road clamped to exactly 20° pass
+    const float SamePointDistance = 0.01f;   // meters; crossings this close to a shared Node are the Node itself
+
+    sealed class Refused(string reason) : InvalidOperationException(reason);
+
+    /// <summary>Adds a straight road, splitting roads at its anchors and wherever it crosses one.</summary>
+    public static string? AddRoad(RoadNetwork network, RoadAnchor from, RoadAnchor to, out int endNode)
+    {
+        int end = 0;
+        string? refusal = Apply(network, trial =>
+        {
+            var (start, finish) = ResolveAnchors(trial, from, to);
+            List<int> chain = [start, .. SplitCrossings(trial, start, finish), finish];
+            for (int i = 1; i < chain.Count; i++)
+            {
+                Vector2 a = trial.Nodes[chain[i - 1]].Position, b = trial.Nodes[chain[i]].Position;
+                trial.AddRoad(chain[i - 1], chain[i], (a + b) / 2, RoadType.SingleLane, RoadTypes.DefaultWidth(RoadType.SingleLane));
+            }
+            end = finish;
+            return chain;
+        });
+        endNode = end;
+        return refusal;
+    }
+
+    /// <summary>Moves a Node; each attached road's Curve point moves half as far, so straight roads stay straight.</summary>
+    public static string? MoveNode(RoadNetwork network, int nodeId, Vector2 position) => Apply(network, trial =>
+    {
+        Node node = GetNode(trial, nodeId);
+        Vector2 delta = position - node.Position;
+        node.Position = position;
+        foreach (int roadId in trial.RoadsAt(nodeId))
+            trial.Roads[roadId].CurvePoint += delta / 2;
+        return [nodeId, .. trial.RoadsAt(nodeId).Select(id => trial.Roads[id].OtherEnd(nodeId))];
+    });
+
+    public static string? MoveCurvePoint(RoadNetwork network, int roadId, Vector2 position) => Apply(network, trial =>
+    {
+        Road road = GetRoad(trial, roadId);
+        road.CurvePoint = position;
+        return [road.NodeA, road.NodeB];
+    });
+
+    public static string? StraightenRoad(RoadNetwork network, int roadId) => Apply(network, trial =>
+    {
+        Road road = GetRoad(trial, roadId);
+        road.CurvePoint = (trial.Nodes[road.NodeA].Position + trial.Nodes[road.NodeB].Position) / 2;
+        return [road.NodeA, road.NodeB];
+    });
+
+    public static string? SplitRoad(RoadNetwork network, int roadId, float t, out int newNode)
+    {
+        int created = 0;
+        string? refusal = Apply(network, trial =>
+        {
+            Road road = GetRoad(trial, roadId);
+            created = Split(trial, roadId, t).Node;
+            return [created, road.NodeA, road.NodeB];
+        });
+        newNode = created;
+        return refusal;
+    }
+
+    public static string? SetRoadWidth(RoadNetwork network, int roadId, float width) => Apply(network, trial =>
+    {
+        if (!(width >= MinRoadWidthFeet * Units.MetersPerFoot && width <= MaxRoadWidthFeet * Units.MetersPerFoot))
+            throw new Refused($"Width must be {MinRoadWidthFeet}–{MaxRoadWidthFeet} ft");
+        GetRoad(trial, roadId).Width = width;
+        return [];
+    });
+
+    /// <summary>Removes the road, and any Node left with no roads.</summary>
+    public static string? DeleteRoad(RoadNetwork network, int roadId) => Apply(network, trial =>
+    {
+        Road road = GetRoad(trial, roadId);
+        trial.RemoveRoad(roadId);
+        foreach (int nodeId in new[] { road.NodeA, road.NodeB })
+            if (trial.RoadsAt(nodeId).Count == 0)
+                trial.RemoveNode(nodeId);
+        return [];
+    });
+
+    /// <summary>Road end: deletes its road. Joint: merges its two roads, keeping the longer one's type and width.
+    /// Intersection: refused.</summary>
+    public static string? DeleteNode(RoadNetwork network, int nodeId) => Apply(network, trial =>
+    {
+        GetNode(trial, nodeId);
+        var roads = trial.RoadsAt(nodeId).ToArray();
+        switch (roads.Length)
+        {
+            case 0:
+                trial.RemoveNode(nodeId);
+                return [];
+            case 1:
+                return DeleteRoad(trial, roads[0]) is { } reason ? throw new Refused(reason) : [];
+            case 2:
+                return [.. Merge(trial, nodeId, roads[0], roads[1])];
+            default:
+                throw new Refused("Can't delete an intersection; delete a road instead");
+        }
+    });
+
+    /// <summary>
+    /// For drawing: if a road from `from` to `target` would leave less than 20° from a road already there,
+    /// swings target round `from` (same distance) to exactly 20° on the side it was on. Returns null if no
+    /// direction fits (roads there packed under 40° apart).
+    /// </summary>
+    public static Vector2? ClampToMinAngle(RoadNetwork network, RoadAnchor from, Vector2 target)
+    {
+        Vector2 origin;
+        List<Vector2> directions;
+        switch (from)
+        {
+            case RoadAnchor.AtNode(int nodeId) when network.Nodes.TryGetValue(nodeId, out Node? node):
+                origin = node.Position;
+                directions = [.. network.RoadsAt(nodeId).Select(id => network.DirectionFrom(id, nodeId))];
+                break;
+            case RoadAnchor.OnRoad(int roadId, float t) when network.Roads.ContainsKey(roadId):
+                RoadCurve curve = network.CurveOf(roadId);
+                origin = curve.PointAt(t);
+                directions = [curve.DirectionAt(t), -curve.DirectionAt(t)];
+                break;
+            default:
+                return target;
+        }
+
+        Vector2 offset = target - origin;
+        float distance = offset.Length();
+        if (distance < SamePointDistance)
+            return target;
+        var roadAngles = directions.Select(d => MathF.Atan2(d.Y, d.X)).ToList();
+        bool Fits(float angle) => roadAngles.All(r => AngleDifference(angle, r) >= MinJunctionAngle - AngleTolerance);
+
+        float wanted = MathF.Atan2(offset.Y, offset.X);
+        if (Fits(wanted))
+            return target;
+        foreach (float candidate in roadAngles.SelectMany(r => new[] { r + MinJunctionAngle, r - MinJunctionAngle })
+                     .OrderBy(c => AngleDifference(c, wanted)))
+            if (Fits(candidate))
+                return origin + distance * new Vector2(MathF.Cos(candidate), MathF.Sin(candidate));
+        return null;
+    }
+
+    /// <summary>For drawing: moves a free end out along the cursor's direction so the road is at least 20 ft long.</summary>
+    public static Vector2 StretchToMinLength(Vector2 origin, Vector2 target)
+    {
+        const float StretchMargin = 0.01f; // meters; keeps the stretched road clear of the limit despite rounding
+        Vector2 offset = target - origin;
+        if (offset.Length() >= MinRoadLength)
+            return target;
+        Vector2 direction = offset.LengthSquared() > 0 ? Vector2.Normalize(offset) : Vector2.UnitX;
+        return origin + (MinRoadLength + StretchMargin) * direction;
+    }
+
+    /// <summary>
+    /// For ending a road on the middle of another: a point closer than 20 ft to either end would leave a piece
+    /// too short, so it snaps to that end's Node when within 10 ft (or the road is too short to split),
+    /// otherwise it slides out to 20 ft from the end.
+    /// </summary>
+    public static RoadAnchor SnapOntoRoad(RoadNetwork network, int roadId, float t)
+    {
+        const float SnapMargin = 0.05f; // meters; keeps the slid-out piece clear of the limit despite rounding
+        Road road = network.Roads[roadId];
+        RoadCurve curve = network.CurveOf(roadId);
+        var line = curve.Flatten();
+        float length = Polyline.Length(line), along = curve.SplitAt(t).First.Length;
+        bool nearA = along <= length / 2;
+        float fromEnd = nearA ? along : length - along;
+        if (fromEnd >= MinRoadLength)
+            return new RoadAnchor.OnRoad(roadId, t);
+        if (fromEnd < MinRoadLength / 2 || length < 2 * (MinRoadLength + SnapMargin))
+            return new RoadAnchor.AtNode(nearA ? road.NodeA : road.NodeB);
+        float target = nearA ? MinRoadLength + SnapMargin : length - MinRoadLength - SnapMargin;
+        return new RoadAnchor.OnRoad(roadId, Polyline.Slice(line, 0, target)[^1].T);
+    }
+
+    static string? Apply(RoadNetwork network, Func<RoadNetwork, IEnumerable<int>> edit)
+    {
+        RoadNetwork trial = network.Clone();
+        try
+        {
+            Validate(trial, edit(trial));
+        }
+        catch (Refused refused)
+        {
+            return refused.Message;
+        }
+        network.ReplaceWith(trial);
+        return null;
+    }
+
+    static (int Start, int End) ResolveAnchors(RoadNetwork net, RoadAnchor from, RoadAnchor to)
+    {
+        // Both on the same road: split at the larger t first; the smaller one then sits on the first half at t / s.
+        if (from is RoadAnchor.OnRoad f && to is RoadAnchor.OnRoad g && f.RoadId == g.RoadId)
+        {
+            var (high, low) = f.T >= g.T ? (f, g) : (g, f);
+            var split = Split(net, high.RoadId, high.T);
+            int lowNode = Split(net, split.First, high.T > 0 ? low.T / high.T : 0).Node;
+            return f == high ? (split.Node, lowNode) : (lowNode, split.Node);
+        }
+        return (Resolve(net, from), Resolve(net, to));
+    }
+
+    static int Resolve(RoadNetwork net, RoadAnchor anchor) => anchor switch
+    {
+        RoadAnchor.AtNode a => GetNode(net, a.NodeId).Id,
+        RoadAnchor.OnRoad r => Split(net, GetRoad(net, r.RoadId).Id, r.T).Node,
+        RoadAnchor.Free f => net.AddNode(f.Position).Id,
+        _ => throw new ArgumentOutOfRangeException(nameof(anchor)),
+    };
+
+    /// <summary>Splits every road the straight segment start→end crosses; returns the new Nodes in order along it.</summary>
+    static List<int> SplitCrossings(RoadNetwork net, int start, int end)
+    {
+        Vector2 p = net.Nodes[start].Position, q = net.Nodes[end].Position;
+        float length = Vector2.Distance(p, q);
+        var crossings = new List<(float S, int Road, float T)>();
+        foreach (Road road in net.Roads.Values)
+        {
+            var line = net.CurveOf(road.Id).Flatten();
+            for (int i = 1; i < line.Count; i++)
+            {
+                var (a, ta) = line[i - 1];
+                var (b, tb) = line[i];
+                if (!Polyline.SegmentsMeet(p, q, a, b, out float s, out float u))
+                    continue;
+                Vector2 point = Vector2.Lerp(p, q, s);
+                if (Vector2.Distance(point, p) > SamePointDistance && Vector2.Distance(point, q) > SamePointDistance)
+                    crossings.Add((s, road.Id, ta + u * (tb - ta)));
+            }
+        }
+        crossings.Sort((x, y) => x.S.CompareTo(y.S));
+
+        var nodes = new List<int>();
+        for (int i = 0; i < crossings.Count; i++)
+        {
+            var (s, roadId, t) = crossings[i];
+            // A crossing exactly at a polyline sample is found twice, once on each segment.
+            if (i > 0 && crossings[i - 1].Road == roadId && (s - crossings[i - 1].S) * length < SamePointDistance)
+                continue;
+            var split = Split(net, roadId, t);
+            nodes.Add(split.Node);
+            for (int j = i + 1; j < crossings.Count; j++)
+                if (crossings[j].Road == roadId)
+                    crossings[j] = crossings[j].T < t
+                        ? (crossings[j].S, split.First, crossings[j].T / t)
+                        : (crossings[j].S, split.Second, (crossings[j].T - t) / (1 - t));
+        }
+        return nodes;
+    }
+
+    /// <summary>New Node at t; both halves keep the road's type, width and exact shape.</summary>
+    static (int Node, int First, int Second) Split(RoadNetwork net, int roadId, float t)
+    {
+        Road road = net.Roads[roadId];
+        var (first, second) = net.CurveOf(roadId).SplitAt(Math.Clamp(t, 0, 1));
+        int node = net.AddNode(first.B).Id;
+        net.RemoveRoad(roadId);
+        int a = net.AddRoad(road.NodeA, node, first.CurvePoint, road.Type, road.Width).Id;
+        int b = net.AddRoad(node, road.NodeB, second.CurvePoint, road.Type, road.Width).Id;
+        return (node, a, b);
+    }
+
+    /// <summary>One road from far end to far end through the middle (by length) of the old two-road path.</summary>
+    static int[] Merge(RoadNetwork net, int nodeId, int roadId1, int roadId2)
+    {
+        Road r1 = net.Roads[roadId1], r2 = net.Roads[roadId2];
+        int far1 = r1.OtherEnd(nodeId), far2 = r2.OtherEnd(nodeId);
+        // The path far1 → node → far2 as one polyline.
+        var path = Oriented(net, r1, far1).Concat(Oriented(net, r2, nodeId).Skip(1)).ToList();
+        Vector2 middle = Polyline.Slice(path, 0, Polyline.Length(path) / 2)[^1].Point;
+        Road keep = net.CurveOf(r1.Id).Length >= net.CurveOf(r2.Id).Length ? r1 : r2;
+
+        net.RemoveRoad(roadId1);
+        net.RemoveRoad(roadId2);
+        net.RemoveNode(nodeId);
+        net.AddRoad(far1, far2, middle, keep.Type, keep.Width);
+        return [far1, far2];
+    }
+
+    static IEnumerable<(Vector2 Point, float T)> Oriented(RoadNetwork net, Road road, int startNode)
+    {
+        var line = net.CurveOf(road.Id).Flatten();
+        return road.NodeA == startNode ? line : line.Reverse();
+    }
+
+    static void Validate(RoadNetwork net, IEnumerable<int> touchedNodes)
+    {
+        var nodes = touchedNodes.Where(net.Nodes.ContainsKey).Distinct().ToList();
+        var roads = nodes.SelectMany(net.RoadsAt).Distinct().Select(id => net.Roads[id]).ToList();
+
+        foreach (Road road in roads)
+        {
+            if (road.NodeA == road.NodeB)
+                throw new Refused("Road would loop onto itself");
+            if (net.CurveOf(road.Id).Length < MinRoadLength)
+                throw new Refused("Road too short");
+        }
+        foreach (int nodeId in nodes)
+        {
+            var at = net.RoadsAt(nodeId);
+            for (int i = 0; i < at.Count; i++)
+                for (int j = i + 1; j < at.Count; j++)
+                {
+                    if (net.Roads[at[i]].OtherEnd(nodeId) == net.Roads[at[j]].OtherEnd(nodeId))
+                        throw new Refused("Those Nodes are already joined");
+                    if (Polyline.AngleBetween(net.DirectionFrom(at[i], nodeId), net.DirectionFrom(at[j], nodeId)) < MinJunctionAngle - AngleTolerance)
+                        throw new Refused("Roads too close in angle");
+                }
+        }
+        foreach (Road road in roads)
+            foreach (Road other in net.Roads.Values)
+                if (other.Id != road.Id && RoadsCross(net, road, other))
+                    throw new Refused("Would cross another road");
+    }
+
+    /// <summary>True if the two roads meet anywhere except at a Node they share.</summary>
+    static bool RoadsCross(RoadNetwork net, Road r, Road s)
+    {
+        var shared = new[] { r.NodeA, r.NodeB }.Intersect([s.NodeA, s.NodeB]).Select(id => net.Nodes[id].Position).ToList();
+        var a = net.CurveOf(r.Id).Flatten();
+        var b = net.CurveOf(s.Id).Flatten();
+        for (int i = 1; i < a.Count; i++)
+            for (int j = 1; j < b.Count; j++)
+                if (Polyline.SegmentsMeet(a[i - 1].Point, a[i].Point, b[j - 1].Point, b[j].Point, out float sa, out _))
+                {
+                    Vector2 point = Vector2.Lerp(a[i - 1].Point, a[i].Point, sa);
+                    if (!shared.Any(p => Vector2.Distance(p, point) < SamePointDistance))
+                        return true;
+                }
+        return false;
+    }
+
+    static float AngleDifference(float a, float b) => MathF.Abs(MathF.IEEERemainder(a - b, 2 * MathF.PI));
+
+    static Node GetNode(RoadNetwork net, int id) => net.Nodes.TryGetValue(id, out Node? node) ? node : throw new Refused("That Node no longer exists");
+
+    static Road GetRoad(RoadNetwork net, int id) => net.Roads.TryGetValue(id, out Road? road) ? road : throw new Refused("That road no longer exists");
+}

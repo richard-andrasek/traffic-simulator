@@ -1,8 +1,13 @@
-[gd_scene load_steps=5 format=3]
+[gd_scene load_steps=11 format=3]
 
 [ext_resource type="Script" path="res://Main.cs" id="1_main"]
-[ext_resource type="Script" path="res://GroundView.cs" id="2_ground"]
-[ext_resource type="Script" path="res://CameraController.cs" id="3_camera"]
+[ext_resource type="Script" path="res://Views2D/GroundView.cs" id="2_ground"]
+[ext_resource type="Script" path="res://Camera/CameraController.cs" id="3_camera"]
+[ext_resource type="Script" path="res://Views2D/RoadsView.cs" id="4_roads"]
+[ext_resource type="Script" path="res://Tools/SelectTool.cs" id="5_select"]
+[ext_resource type="Script" path="res://Tools/DrawRoadTool.cs" id="6_draw"]
+[ext_resource type="Script" path="res://UI/TopBar.cs" id="7_topbar"]
+[ext_resource type="Script" path="res://UI/LeftToolbar.cs" id="8_toolbar"]
 
 [sub_resource type="ButtonGroup" id="SpeedGroup"]
 
@@ -12,29 +17,60 @@ script = ExtResource("1_main")
 [node name="Ground" type="Node2D" parent="."]
 script = ExtResource("2_ground")
 
+[node name="Roads" type="Node2D" parent="."]
+script = ExtResource("4_roads")
+
+[node name="SelectTool" type="Node2D" parent="."]
+script = ExtResource("5_select")
+
+[node name="DrawRoadTool" type="Node2D" parent="."]
+script = ExtResource("6_draw")
+
 [node name="Camera" type="Camera2D" parent="."]
 script = ExtResource("3_camera")
 
 [node name="UI" type="CanvasLayer" parent="."]
 
-[node name="BottomBar" type="PanelContainer" parent="UI"]
-layout_mode = 3
-anchors_preset = 12
-anchor_top = 1.0
+[node name="Layout" type="VBoxContainer" parent="UI"]
+anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
-grow_vertical = 0
+grow_vertical = 2
+mouse_filter = 2
+theme_override_constants/separation = 0
 
-[node name="HBox" type="HBoxContainer" parent="UI/BottomBar"]
+[node name="TopBar" type="PanelContainer" parent="UI/Layout"]
+layout_mode = 2
+script = ExtResource("7_topbar")
+
+[node name="Middle" type="HBoxContainer" parent="UI/Layout"]
+layout_mode = 2
+size_flags_vertical = 3
+mouse_filter = 2
+
+[node name="LeftToolbar" type="PanelContainer" parent="UI/Layout/Middle"]
+custom_minimum_size = Vector2(200, 0)
+layout_mode = 2
+script = ExtResource("8_toolbar")
+
+[node name="Spacer" type="Control" parent="UI/Layout/Middle"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+
+[node name="BottomBar" type="PanelContainer" parent="UI/Layout"]
 layout_mode = 2
 
-[node name="PlayPause" type="Button" parent="UI/BottomBar/HBox"]
+[node name="HBox" type="HBoxContainer" parent="UI/Layout/BottomBar"]
+layout_mode = 2
+
+[node name="PlayPause" type="Button" parent="UI/Layout/BottomBar/HBox"]
 layout_mode = 2
 focus_mode = 0
 text = "❚❚"
 
-[node name="Speed1x" type="Button" parent="UI/BottomBar/HBox"]
+[node name="Speed1x" type="Button" parent="UI/Layout/BottomBar/HBox"]
 layout_mode = 2
 focus_mode = 0
 toggle_mode = true
@@ -42,27 +78,27 @@ button_pressed = true
 button_group = SubResource("SpeedGroup")
 text = "1×"
 
-[node name="Speed2x" type="Button" parent="UI/BottomBar/HBox"]
+[node name="Speed2x" type="Button" parent="UI/Layout/BottomBar/HBox"]
 layout_mode = 2
 focus_mode = 0
 toggle_mode = true
 button_group = SubResource("SpeedGroup")
 text = "2×"
 
-[node name="Speed4x" type="Button" parent="UI/BottomBar/HBox"]
+[node name="Speed4x" type="Button" parent="UI/Layout/BottomBar/HBox"]
 layout_mode = 2
 focus_mode = 0
 toggle_mode = true
 button_group = SubResource("SpeedGroup")
 text = "4×"
 
-[node name="Speed8x" type="Button" parent="UI/BottomBar/HBox"]
+[node name="Speed8x" type="Button" parent="UI/Layout/BottomBar/HBox"]
 layout_mode = 2
 focus_mode = 0
 toggle_mode = true
 button_group = SubResource("SpeedGroup")
 text = "8×"
 
-[node name="Status" type="Label" parent="UI/BottomBar/HBox"]
+[node name="Status" type="Label" parent="UI/Layout/BottomBar/HBox"]
 layout_mode = 2
 text = "Time 00:00:00   Tick 0"
