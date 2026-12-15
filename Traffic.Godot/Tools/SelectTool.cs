@@ -10,7 +10,8 @@ public partial class SelectTool : Node2D
     static readonly Color CurveHandleColor = new(1f, 0.6f, 0.1f);
     static readonly Color HandleOutlineColor = new(0.1f, 0.1f, 0.1f);
     const float HandleRadiusPixels = 6;
-    const float DragThresholdPixels = 3; // a press that moves less than this is a click, not a drag
+    const float DragThresholdPixels = 3;
+    const int NodeLabelFontSize = 14; // a press that moves less than this is a click, not a drag
 
     Main main = null!;
     Pick hover;
@@ -132,8 +133,15 @@ public partial class SelectTool : Node2D
         if (State.SelectedRoad is int road && Network.Roads.TryGetValue(road, out Road? selected))
         {
             DrawRoad(road, SelectedColor);
-            DrawHandle(Network.Nodes[selected.NodeA].Position.ToGodot(), NodeHandleColor);
-            DrawHandle(Network.Nodes[selected.NodeB].Position.ToGodot(), NodeHandleColor);
+            foreach (int end in new[] { selected.NodeA, selected.NodeB })
+            {
+                // Labelled so the road's "Into node N" pocket settings can be matched to the map.
+                Vector2 at = Network.Nodes[end].Position.ToGodot();
+                DrawHandle(at, NodeHandleColor);
+                DrawSetTransform(at, 0, Vector2.One / PixelsPerMeter);
+                DrawString(ThemeDB.FallbackFont, new Vector2(10, -10), $"Node {end}", fontSize: NodeLabelFontSize, modulate: Colors.White);
+                DrawSetTransform(Vector2.Zero, 0, Vector2.One);
+            }
             DrawHandle(selected.CurvePoint.ToGodot(), CurveHandleColor);
         }
         foreach (int? sign in new[] { State.SelectedSign, hover.Kind == PickKind.Sign ? hover.Id : null })

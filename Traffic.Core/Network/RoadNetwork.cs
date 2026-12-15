@@ -22,12 +22,18 @@ public sealed class RoadNetwork
 
     public IReadOnlyList<int> RoadsAt(int nodeId) => roadsAt.TryGetValue(nodeId, out var list) ? list : [];
 
-    public NodeKind KindOf(int nodeId) => RoadsAt(nodeId).Count switch
+    public NodeKind KindOf(int nodeId)
     {
-        <= 1 => NodeKind.RoadEnd,
-        2 => NodeKind.Joint,
-        _ => NodeKind.Intersection,
-    };
+        var at = RoadsAt(nodeId);
+        if (at.Count <= 1)
+            return NodeKind.RoadEnd;
+        if (at.Count == 2)
+            return NodeKind.Flow;
+        if (at.Any(id => roads[id].Type != RoadType.OneWay))
+            return NodeKind.Intersection;
+        int leadingIn = at.Count(id => roads[id].NodeB == nodeId);
+        return leadingIn == 1 || leadingIn == at.Count - 1 ? NodeKind.Flow : NodeKind.Intersection;
+    }
 
     public RoadCurve CurveOf(int roadId)
     {
@@ -51,7 +57,7 @@ public sealed class RoadNetwork
         foreach (Node node in nodes.Values)
             copy.nodes.Add(node.Id, new Node(node.Id, node.Position, node.Elevation) { End = node.End });
         foreach (Road road in roads.Values)
-            copy.roads.Add(road.Id, new Road(road.Id, road.NodeA, road.NodeB, road.CurvePoint, road.Type, road.Width));
+            copy.roads.Add(road.Id, road.With(road.Id, road.NodeA, road.NodeB, road.CurvePoint));
         foreach (var (nodeId, list) in roadsAt)
             copy.roadsAt.Add(nodeId, [.. list]);
         foreach (SpeedSign sign in signs.Values)
@@ -85,12 +91,17 @@ public sealed class RoadNetwork
         return node;
     }
 
-    internal Road AddRoad(int nodeA, int nodeB, Vector2 curvePoint, RoadType type, float width, int? id = null)
+    internal Road AddRoad(int nodeA, int nodeB, Vector2 curvePoint, RoadType type, float width, int? id = null) =>
+        AddRoad(new Road(id ?? nextRoadId, nodeA, nodeB, curvePoint, type, width));
+
+    /// <summary>A road with every property of `like`, but new ends and Curve point.</summary>
+    internal Road AddRoadLike(Road like, int nodeA, int nodeB, Vector2 curvePoint) => AddRoad(like.With(nextRoadId, nodeA, nodeB, curvePoint));
+
+    internal Road AddRoad(Road road)
     {
-        var road = new Road(id ?? nextRoadId, nodeA, nodeB, curvePoint, type, width);
         roads.Add(road.Id, road);
         nextRoadId = Math.Max(nextRoadId, road.Id + 1);
-        foreach (int nodeId in new[] { nodeA, nodeB })
+        foreach (int nodeId in new[] { road.NodeA, road.NodeB })
         {
             if (!roadsAt.TryGetValue(nodeId, out var list))
                 roadsAt[nodeId] = list = [];
@@ -124,12 +135,27 @@ public sealed class RoadNetwork
 
     internal void RemoveSign(int signId) => signs.Remove(signId);
 
-    /// <summary>Road ends get default values if they have none; joints and intersections lose theirs.</summary>
-    internal void NormalizeRoadEnds()
+    /// <summary>After every edit and load. Road ends get default values if they have none (a cul-de-sac's bulb end
+    /// the cul-de-sac ones); other Nodes lose theirs. Pockets only stay on ends that are intersections and that the
+    /// road type allows. One-way roads only keep signs for their own direction.</summary>
+    internal void Normalize()
     {
         foreach (Node node in nodes.Values)
-            node.End = KindOf(node.Id) == NodeKind.RoadEnd ? node.End ?? RoadEnd.Default : null;
+            node.End = KindOf(node.Id) != NodeKind.RoadEnd ? null
+                : node.End ?? (RoadsAt(node.Id) is [int r] && roads[r] is { Type: RoadType.CulDeSac } road && road.NodeB == node.Id ? RoadEnd.CulDeSac : RoadEnd.Default);
+        foreach (Road road in roads.Values)
+        {
+            road.PocketsAtA = Allowed(road, road.NodeA, road.PocketsAtA);
+            road.PocketsAtB = Allowed(road, road.NodeB, road.PocketsAtB);
+        }
+        foreach (SpeedSign sign in signs.Values.Where(s => !s.Forward && roads[s.RoadId].Type == RoadType.OneWay).ToList())
+            signs.Remove(sign.Id);
     }
+
+    Pockets Allowed(Road road, int nodeId, Pockets pockets) =>
+        KindOf(nodeId) != NodeKind.Intersection ? Pockets.None
+        : RoadTypes.CanHave(road.Type, pockets) ? pockets
+        : pockets & Pockets.Right;
 
     internal void RemoveNode(int nodeId)
     {

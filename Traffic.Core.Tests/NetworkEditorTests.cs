@@ -36,7 +36,7 @@ public class NetworkEditorTests
         int end = Add(net, Free(0, 0), Free(100, 0));
         Add(net, new RoadAnchor.AtNode(end), Free(100, 100));
         Assert.Equal(3, net.Nodes.Count);
-        Assert.Equal(NodeKind.Joint, net.KindOf(end));
+        Assert.Equal(NodeKind.Flow, net.KindOf(end));
     }
 
     [Fact]
@@ -67,7 +67,7 @@ public class NetworkEditorTests
         var net = new RoadNetwork();
         Add(net, Free(0, 0), Free(200, 0));
         Assert.Null(SplitRoad(net, net.Roads.Keys.Single(), 0.5f, out int node));
-        Assert.Equal(NodeKind.Joint, net.KindOf(node));
+        Assert.Equal(NodeKind.Flow, net.KindOf(node));
     }
 
     [Fact]

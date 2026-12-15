@@ -21,24 +21,73 @@ public static class NetworkEditor
 
     sealed class Refused(string reason) : InvalidOperationException(reason);
 
-    /// <summary>Adds a straight road, splitting roads at its anchors and wherever it crosses one.</summary>
-    public static string? AddRoad(RoadNetwork network, RoadAnchor from, RoadAnchor to, out int endNode)
+    /// <summary>Adds a straight road of the given type with its defaults, splitting roads at its anchors and
+    /// wherever it crosses one.</summary>
+    public static string? AddRoad(RoadNetwork network, RoadAnchor from, RoadAnchor to, out int endNode, RoadType type = RoadType.SingleLane)
     {
         int end = 0;
         string? refusal = Apply(network, trial =>
         {
             var (start, finish) = ResolveAnchors(trial, from, to);
-            List<int> chain = [start, .. SplitCrossings(trial, start, finish), finish];
-            for (int i = 1; i < chain.Count; i++)
-            {
-                Vector2 a = trial.Nodes[chain[i - 1]].Position, b = trial.Nodes[chain[i]].Position;
-                trial.AddRoad(chain[i - 1], chain[i], (a + b) / 2, RoadType.SingleLane, RoadTypes.DefaultWidth(RoadType.SingleLane));
-            }
             end = finish;
-            return chain;
+            return AddChain(trial, start, finish, type);
         });
         endNode = end;
         return refusal;
+    }
+
+    /// <summary>
+    /// A divided road: two 2-lane one-way roads in one edit, the right one driving rightFrom → rightTo and the left
+    /// one leftTo → leftFrom (back the other way). Each road snaps, splits and crosses on its own. The view works out
+    /// the anchors with DividedRoad.Offsets. The out values are the Nodes at rightTo and leftTo, for the next click.
+    /// </summary>
+    public static string? AddDividedRoad(RoadNetwork network, RoadAnchor rightFrom, RoadAnchor rightTo, RoadAnchor leftFrom, RoadAnchor leftTo,
+        out int rightEnd, out int leftEnd)
+    {
+        (int Right, int Left) ends = default;
+        string? refusal = Apply(network, trial =>
+        {
+            // Turn every anchor into a point first: making the right road can split a road a left anchor is on.
+            var points = new[] { rightFrom, rightTo, leftTo, leftFrom }.Select(a => (Anchor: a, Point: PointOf(trial, a))).ToArray();
+            var right = ResolveAnchors(trial, points[0].Anchor, points[1].Anchor);
+            var touched = AddChain(trial, right.Start, right.End, RoadType.OneWay);
+            int leftStart = ResolveAt(trial, points[2].Anchor, points[2].Point), leftFinish = ResolveAt(trial, points[3].Anchor, points[3].Point);
+            ends = (right.End, leftStart);
+            return [.. touched, .. AddChain(trial, leftStart, leftFinish, RoadType.OneWay)];
+        });
+        (rightEnd, leftEnd) = ends;
+        return refusal;
+    }
+
+    static List<int> AddChain(RoadNetwork trial, int start, int finish, RoadType type)
+    {
+        List<int> chain = [start, .. SplitCrossings(trial, start, finish), finish];
+        for (int i = 1; i < chain.Count; i++)
+        {
+            Vector2 a = trial.Nodes[chain[i - 1]].Position, b = trial.Nodes[chain[i]].Position;
+            trial.AddRoad(chain[i - 1], chain[i], (a + b) / 2, type, RoadTypes.DefaultWidth(type));
+        }
+        return chain;
+    }
+
+    static Vector2 PointOf(RoadNetwork net, RoadAnchor anchor) => anchor switch
+    {
+        RoadAnchor.AtNode a => GetNode(net, a.NodeId).Position,
+        RoadAnchor.OnRoad r => net.CurveOf(GetRoad(net, r.RoadId).Id).PointAt(r.T),
+        RoadAnchor.Free f => f.Position,
+        _ => throw new ArgumentOutOfRangeException(nameof(anchor)),
+    };
+
+    /// <summary>Like Resolve, but an anchor on a road that has since been split finds the piece now at its point.</summary>
+    static int ResolveAt(RoadNetwork net, RoadAnchor anchor, Vector2 point)
+    {
+        if (anchor is not RoadAnchor.OnRoad || net.Roads.ContainsKey(((RoadAnchor.OnRoad)anchor).RoadId))
+            return Resolve(net, anchor);
+        if (net.Nodes.Values.FirstOrDefault(n => Vector2.Distance(n.Position, point) < SamePointDistance) is Node node)
+            return node.Id;
+        var (road, t) = net.Roads.Keys.Select(id => (Id: id, Hit: net.CurveOf(id).Closest(point))).MinBy(x => x.Hit.Distance) is var best
+            ? (best.Id, best.Hit.T) : default;
+        return Split(net, road, t).Node;
     }
 
     /// <summary>Moves a Node; each attached road's Curve point moves half as far, so straight roads stay straight.</summary>
@@ -87,6 +136,80 @@ public static class NetworkEditor
         return [];
     });
 
+    /// <summary>Switches type; the width (and a one-way road's lane count) go back to the new type's defaults.
+    /// Signs for a direction the road no longer has, and pockets it can't have, go.</summary>
+    public static string? SetRoadType(RoadNetwork network, int roadId, RoadType type) => Apply(network, trial =>
+    {
+        Road road = GetRoad(trial, roadId);
+        if (road.Type == type)
+            return [];
+        (road.Type, road.OneWayLanes, road.Width) = (type, RoadTypes.DefaultOneWayLanes, RoadTypes.DefaultWidth(type));
+        return [road.NodeA, road.NodeB];
+    });
+
+    /// <summary>One-way roads: 1–4 lanes. The width goes back to 12 ft per lane + 2 ft.</summary>
+    public static string? SetLaneCount(RoadNetwork network, int roadId, int lanes) => Apply(network, trial =>
+    {
+        Road road = GetRoad(trial, roadId);
+        if (road.Type != RoadType.OneWay)
+            throw new Refused("Only one-way roads have a lane count");
+        if (lanes is < 1 or > RoadTypes.MaxOneWayLanes)
+            throw new Refused($"One-way roads have 1–{RoadTypes.MaxOneWayLanes} lanes");
+        (road.OneWayLanes, road.Width) = (lanes, RoadTypes.DefaultWidth(RoadType.OneWay, lanes));
+        return [];
+    });
+
+    /// <summary>One-way roads: drive the other way. Same id and shape; pockets swap ends; signs keep their spot
+    /// and keep applying to the road's traffic.</summary>
+    public static string? ReverseRoad(RoadNetwork network, int roadId) => Apply(network, trial =>
+    {
+        Road road = GetRoad(trial, roadId);
+        if (road.Type != RoadType.OneWay)
+            throw new Refused("Only one-way roads can be reversed");
+        (road.NodeA, road.NodeB, road.PocketsAtA, road.PocketsAtB) = (road.NodeB, road.NodeA, road.PocketsAtB, road.PocketsAtA);
+        foreach (SpeedSign sign in trial.Signs.Values.Where(s => s.RoadId == roadId).ToList())
+            trial.SetSign(sign with { T = 1 - sign.T });
+        return [road.NodeA, road.NodeB];
+    });
+
+    public static string? SetBulbDiameter(RoadNetwork network, int roadId, float diameter) => Apply(network, trial =>
+    {
+        Road road = GetRoad(trial, roadId);
+        if (road.Type != RoadType.CulDeSac)
+            throw new Refused("Only cul-de-sacs have a bulb");
+        if (!InFeet(diameter, RoadTypes.MinBulbFeet, RoadTypes.MaxBulbFeet))
+            throw new Refused($"Bulb must be {RoadTypes.MinBulbFeet}–{RoadTypes.MaxBulbFeet} ft");
+        road.BulbDiameter = diameter;
+        return [];
+    });
+
+    /// <summary>Turn pockets on the approach into one end of the road; that end must be an intersection.</summary>
+    public static string? SetPockets(RoadNetwork network, int roadId, int nodeId, Pockets pockets) => Apply(network, trial =>
+    {
+        Road road = GetRoad(trial, roadId);
+        if (nodeId != road.NodeA && nodeId != road.NodeB)
+            throw new Refused("That Node isn't an end of this road");
+        if (pockets != Pockets.None && trial.KindOf(nodeId) != NodeKind.Intersection)
+            throw new Refused("Pockets only go on the approach to an intersection");
+        if (!RoadTypes.CanHave(road.Type, pockets))
+            throw new Refused("Left pockets only go on one-way roads");
+        if (nodeId == road.NodeA)
+            road.PocketsAtA = pockets;
+        else
+            road.PocketsAtB = pockets;
+        return [];
+    });
+
+    public static string? SetPocketLength(RoadNetwork network, int roadId, float length) => Apply(network, trial =>
+    {
+        if (!InFeet(length, RoadTypes.MinPocketFeet, RoadTypes.MaxPocketFeet))
+            throw new Refused($"Pockets are {RoadTypes.MinPocketFeet}–{RoadTypes.MaxPocketFeet} ft long");
+        GetRoad(trial, roadId).PocketLength = length;
+        return [];
+    });
+
+    static bool InFeet(float meters, float min, float max) => meters >= min * Units.MetersPerFoot - 1e-4f && meters <= max * Units.MetersPerFoot + 1e-4f;
+
     /// <summary>Removes the road, and any Node left with no roads.</summary>
     public static string? DeleteRoad(RoadNetwork network, int roadId) => Apply(network, trial =>
     {
@@ -123,8 +246,9 @@ public static class NetworkEditor
         int id = 0;
         string? refusal = Apply(network, trial =>
         {
-            GetRoad(trial, roadId);
+            Road road = GetRoad(trial, roadId);
             CheckLimit(limit);
+            forward |= road.Type == RoadType.OneWay; // a one-way road only has traffic going A → B
             id = trial.SetSign(new SpeedSign(0, roadId, Math.Clamp(t, 0, 1), forward, limit)).Id;
             return [];
         });
@@ -143,6 +267,8 @@ public static class NetworkEditor
     public static string? FlipSign(RoadNetwork network, int signId) => Apply(network, trial =>
     {
         SpeedSign sign = GetSign(trial, signId);
+        if (trial.Roads[sign.RoadId].Type == RoadType.OneWay)
+            throw new Refused("A one-way road only has one direction");
         trial.SetSign(sign with { Forward = !sign.Forward });
         return [];
     });
@@ -251,7 +377,7 @@ public static class NetworkEditor
         {
             return refused.Message;
         }
-        trial.NormalizeRoadEnds();
+        trial.Normalize();
         network.ReplaceWith(trial);
         return null;
     }
@@ -317,15 +443,16 @@ public static class NetworkEditor
         return nodes;
     }
 
-    /// <summary>New Node at t; both halves keep the road's type, width and exact shape.</summary>
+    /// <summary>New Node at t; both halves keep the road's properties and exact shape. Pockets stay at their end.</summary>
     static (int Node, int First, int Second) Split(RoadNetwork net, int roadId, float t)
     {
         Road road = net.Roads[roadId];
         var (first, second) = net.CurveOf(roadId).SplitAt(Math.Clamp(t, 0, 1));
         int node = net.AddNode(first.B).Id;
         var signs = net.RemoveRoad(roadId);
-        int a = net.AddRoad(road.NodeA, node, first.CurvePoint, road.Type, road.Width).Id;
-        int b = net.AddRoad(node, road.NodeB, second.CurvePoint, road.Type, road.Width).Id;
+        int a = net.AddRoadLike(road, road.NodeA, node, first.CurvePoint).Id;
+        int b = net.AddRoadLike(road, node, road.NodeB, second.CurvePoint).Id;
+        (net.Roads[a].PocketsAtB, net.Roads[b].PocketsAtA) = (Pockets.None, Pockets.None);
         // Exact: t maps to t / s on the first half and (t − s) / (1 − s) on the second.
         float s = Math.Clamp(t, 0, 1);
         foreach (SpeedSign sign in signs)
@@ -333,7 +460,9 @@ public static class NetworkEditor
         return (node, a, b);
     }
 
-    /// <summary>One road from far end to far end through the middle (by length) of the old two-road path.</summary>
+    /// <summary>One road from far end to far end through the middle (by length) of the old two-road path, with the
+    /// longer road's properties. A one-way result drives the way the longer road's traffic did. Each far end keeps
+    /// its pockets.</summary>
     static int[] Merge(RoadNetwork net, int nodeId, int roadId1, int roadId2)
     {
         Road r1 = net.Roads[roadId1], r2 = net.Roads[roadId2];
@@ -352,7 +481,12 @@ public static class NetworkEditor
         net.RemoveRoad(roadId1);
         net.RemoveRoad(roadId2);
         net.RemoveNode(nodeId);
-        Road merged = net.AddRoad(far1, far2, middle, keep.Type, keep.Width);
+        // Does the kept road's traffic run far1 → far2? (Only matters for one-way roads.)
+        bool along = keep == r1 ? r1.NodeA == far1 : r2.NodeA == nodeId;
+        if (keep.Type == RoadType.OneWay && !along)
+            (far1, far2) = (far2, far1);
+        Road merged = net.AddRoadLike(keep, far1, far2, middle);
+        (merged.PocketsAtA, merged.PocketsAtB) = (PocketsAt(r1, r2, far1), PocketsAt(r1, r2, far2));
         RoadCurve mergedCurve = net.CurveOf(merged.Id);
         foreach (var (sign, point, heading) in signs)
         {
@@ -361,6 +495,8 @@ public static class NetworkEditor
         }
         return [far1, far2];
     }
+
+    static Pockets PocketsAt(Road r1, Road r2, int nodeId) => r1.PocketsInto(nodeId) | r2.PocketsInto(nodeId);
 
     static IEnumerable<(Vector2 Point, float T)> Oriented(RoadNetwork net, Road road, int startNode)
     {

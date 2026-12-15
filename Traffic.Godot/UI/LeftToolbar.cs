@@ -8,10 +8,18 @@ public partial class LeftToolbar : PanelContainer
     static readonly Color WarningColor = new(1f, 0.6f, 0.2f);
 
     Main main = null!;
+    static readonly (string Name, RoadType? Type)[] DrawTypes =
+        [("Single lane", RoadType.SingleLane), ("Two lane", RoadType.TwoLane), ("Two lane divided", null), ("One-way", RoadType.OneWay), ("Cul-de-sac", RoadType.CulDeSac)];
+    static readonly RoadType[] Types = Enum.GetValues<RoadType>();
+
     VBoxContainer roadTypes = null!, roadProperties = null!, nodeProperties = null!, roadEnd = null!, signProperties = null!, carProperties = null!;
-    Button selectButton = null!, singleLaneButton = null!, signButton = null!, deleteNodeButton = null!;
-    Label roadTypeLabel = null!, laneWarning = null!, nodeKindLabel = null!, nodeRoadsLabel = null!, endCounters = null!, carInfo = null!;
-    SpinBox widthBox = null!, generatorBox = null!, sinkBox = null!, defaultLimitBox = null!, signLimitBox = null!;
+    VBoxContainer oneWayOnly = null!, culDeSacOnly = null!, pocketSection = null!;
+    Button selectButton = null!, signButton = null!, deleteNodeButton = null!;
+    readonly List<Button> drawButtons = [];
+    Label laneWarning = null!, roadRefusal = null!, nodeKindLabel = null!, nodeRoadsLabel = null!, endCounters = null!, carInfo = null!, endNote = null!;
+    OptionButton typeBox = null!;
+    SpinBox widthBox = null!, lanesBox = null!, bulbBox = null!, pocketLengthBox = null!, generatorBox = null!, sinkBox = null!, defaultLimitBox = null!, signLimitBox = null!;
+    readonly (HBoxContainer Row, Label Into, CheckBox Left, CheckBox Right)[] pocketRows = new (HBoxContainer, Label, CheckBox, CheckBox)[2];
     long shownVersion = -1;
 
     RoadNetwork Network => main.Simulation.Network;
@@ -26,22 +34,61 @@ public partial class LeftToolbar : PanelContainer
         roadTypes = Section(box);
         var tools = new ButtonGroup();
         selectButton = ToolButton("Select", tools, EditorTool.Select);
-        singleLaneButton = ToolButton("Single lane", tools, EditorTool.DrawRoad);
+        foreach (var (name, type) in DrawTypes)
+        {
+            var button = ToolButton(name, tools, EditorTool.DrawRoad);
+            button.Pressed += () => State.SetDrawTool(type);
+            drawButtons.Add(button);
+        }
         signButton = ToolButton("Speed limit", tools, EditorTool.PlaceSign);
         var snap = new CheckBox { Text = "Snap", ButtonPressed = State.SnapEnabled, FocusMode = FocusModeEnum.None };
         snap.Toggled += on => State.SnapEnabled = on;
         roadTypes.AddChild(snap);
 
         roadProperties = Section(box, "Road Properties");
-        roadTypeLabel = AddLabel(roadProperties);
-        var widthRow = new HBoxContainer();
-        widthRow.AddChild(new Label { Text = "Width (ft)" });
-        widthBox = new SpinBox { MinValue = NetworkEditor.MinRoadWidthFeet, MaxValue = NetworkEditor.MaxRoadWidthFeet, Step = 1 };
-        widthBox.ValueChanged += feet => NetworkEditor.SetRoadWidth(Network, State.SelectedRoad!.Value, Units.FeetToMeters((float)feet));
-        widthRow.AddChild(widthBox);
-        roadProperties.AddChild(widthRow);
+        AddLabel(roadProperties, "Type");
+        typeBox = new OptionButton { FocusMode = FocusModeEnum.None };
+        foreach (RoadType type in Types)
+            typeBox.AddItem(RoadTypes.Name(type));
+        typeBox.ItemSelected += index => EditRoad(road => NetworkEditor.SetRoadType(Network, road, Types[index]));
+        roadProperties.AddChild(typeBox);
+        widthBox = AddSpinBox(roadProperties, "Width (ft)", NetworkEditor.MinRoadWidthFeet, NetworkEditor.MaxRoadWidthFeet, 1,
+            feet => EditRoad(road => NetworkEditor.SetRoadWidth(Network, road, Units.FeetToMeters(feet))));
         laneWarning = AddLabel(roadProperties, $"Lanes under {MinLaneWidthFeet} ft");
         laneWarning.Modulate = WarningColor;
+
+        oneWayOnly = new VBoxContainer();
+        roadProperties.AddChild(oneWayOnly);
+        lanesBox = AddSpinBox(oneWayOnly, "Lanes", 1, RoadTypes.MaxOneWayLanes, 1, lanes => EditRoad(road => NetworkEditor.SetLaneCount(Network, road, (int)lanes)));
+        AddButton(oneWayOnly, "Reverse direction", () => EditRoad(road => NetworkEditor.ReverseRoad(Network, road)));
+
+        culDeSacOnly = new VBoxContainer();
+        roadProperties.AddChild(culDeSacOnly);
+        bulbBox = AddSpinBox(culDeSacOnly, "Bulb (ft)", RoadTypes.MinBulbFeet, RoadTypes.MaxBulbFeet, 1,
+            feet => EditRoad(road => NetworkEditor.SetBulbDiameter(Network, road, Units.FeetToMeters(feet))));
+
+        pocketSection = new VBoxContainer();
+        roadProperties.AddChild(pocketSection);
+        AddLabel(pocketSection, "Turn pockets");
+        for (int i = 0; i < pocketRows.Length; i++)
+        {
+            var row = new HBoxContainer();
+            pocketSection.AddChild(row);
+            var into = AddLabel(row);
+            CheckBox left = new() { Text = "Left", FocusMode = FocusModeEnum.None }, right = new() { Text = "Right", FocusMode = FocusModeEnum.None };
+            row.AddChild(left);
+            row.AddChild(right);
+            int end = i;
+            left.Toggled += _ => EditPockets(end);
+            right.Toggled += _ => EditPockets(end);
+            pocketRows[i] = (row, into, left, right);
+        }
+        pocketLengthBox = AddSpinBox(pocketSection, "Pocket length (ft)", RoadTypes.MinPocketFeet, RoadTypes.MaxPocketFeet, 1,
+            feet => EditRoad(road => NetworkEditor.SetPocketLength(Network, road, Units.FeetToMeters(feet))));
+        roadRefusal = AddLabel(roadProperties);
+        roadRefusal.Modulate = WarningColor;
+        roadRefusal.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        roadRefusal.CustomMinimumSize = new Vector2(160, 0);
         AddButton(roadProperties, "Split road", () =>
         {
             if (NetworkEditor.SplitRoad(Network, State.SelectedRoad!.Value, 0.5f, out int node) is null)
@@ -58,6 +105,7 @@ public partial class LeftToolbar : PanelContainer
         nodeRoadsLabel = AddLabel(nodeProperties);
         roadEnd = new VBoxContainer();
         nodeProperties.AddChild(roadEnd);
+        endNote = AddLabel(roadEnd);
         generatorBox = AddSpinBox(roadEnd, "Generator (cars/min)", 0, RoadEnd.MaxPerMinute, 0.1, value => EditEnd(e => e with { GeneratorPerMinute = value }));
         sinkBox = AddSpinBox(roadEnd, "Sink (cars/min)", 0, RoadEnd.MaxPerMinute, 0.1, value => EditEnd(e => e with { SinkPerMinute = value }));
         defaultLimitBox = AddSpinBox(roadEnd, "Default limit (mph)", SpeedLimits.MinMph, SpeedLimits.MaxMph, SpeedLimits.StepMph,
@@ -121,11 +169,28 @@ public partial class LeftToolbar : PanelContainer
             NetworkEditor.SetRoadEnd(Network, nodeId, change(end));
     }
 
+    /// <summary>Applies a road edit; a refusal is shown under the road's properties, and the boxes go back to the road as it is.</summary>
+    void EditRoad(Func<int, string?> edit)
+    {
+        string? refusal = edit(State.SelectedRoad!.Value);
+        Refresh();
+        roadRefusal.Text = refusal ?? "";
+    }
+
+    void EditPockets(int end)
+    {
+        Road road = Network.Roads[State.SelectedRoad!.Value];
+        var (_, _, left, right) = pocketRows[end];
+        var pockets = (left.ButtonPressed ? Pockets.Left : Pockets.None) | (right.ButtonPressed ? Pockets.Right : Pockets.None);
+        EditRoad(id => NetworkEditor.SetPockets(Network, id, end == 0 ? road.NodeA : road.NodeB, pockets));
+    }
+
     void Refresh()
     {
         shownVersion = Network.Version;
         selectButton.SetPressedNoSignal(State.Tool == EditorTool.Select);
-        singleLaneButton.SetPressedNoSignal(State.Tool == EditorTool.DrawRoad);
+        for (int i = 0; i < DrawTypes.Length; i++)
+            drawButtons[i].SetPressedNoSignal(State.Tool == EditorTool.DrawRoad && State.DrawType == DrawTypes[i].Type);
         signButton.SetPressedNoSignal(State.Tool == EditorTool.PlaceSign);
 
         Network.Roads.TryGetValue(State.SelectedRoad ?? 0, out Road? road);
@@ -141,10 +206,27 @@ public partial class LeftToolbar : PanelContainer
 
         if (road is not null)
         {
-            roadTypeLabel.Text = "Type: Single lane";
+            roadRefusal.Text = "";
+            typeBox.Select(Array.IndexOf(Types, road.Type));
             float widthFeet = Units.MetersToFeet(road.Width);
             widthBox.SetValueNoSignal(Math.Round(widthFeet));
-            laneWarning.Visible = widthFeet / RoadTypes.LaneCount(road.Type) < MinLaneWidthFeet;
+            laneWarning.Visible = widthFeet / RoadTypes.LaneCount(road) < MinLaneWidthFeet;
+            oneWayOnly.Visible = road.Type == RoadType.OneWay;
+            lanesBox.SetValueNoSignal(road.OneWayLanes);
+            culDeSacOnly.Visible = road.Type == RoadType.CulDeSac;
+            bulbBox.SetValueNoSignal(Math.Round(Units.MetersToFeet(road.BulbDiameter)));
+            int[] ends = [road.NodeA, road.NodeB];
+            for (int i = 0; i < ends.Length; i++)
+            {
+                var (row, into, left, right) = pocketRows[i];
+                row.Visible = Network.KindOf(ends[i]) == NodeKind.Intersection;
+                into.Text = $"Into node {ends[i]}";
+                left.Disabled = !RoadTypes.CanHave(road.Type, Pockets.Left);
+                left.SetPressedNoSignal(road.PocketsInto(ends[i]).HasFlag(Pockets.Left));
+                right.SetPressedNoSignal(road.PocketsInto(ends[i]).HasFlag(Pockets.Right));
+            }
+            pocketSection.Visible = pocketRows.Any(r => r.Row.Visible);
+            pocketLengthBox.SetValueNoSignal(Math.Round(Units.MetersToFeet(road.PocketLength)));
         }
         if (hasNode)
         {
@@ -152,7 +234,7 @@ public partial class LeftToolbar : PanelContainer
             nodeKindLabel.Text = Network.KindOf(nodeId) switch
             {
                 NodeKind.RoadEnd => "Road end",
-                NodeKind.Joint => "Joint",
+                NodeKind.Flow => Network.RoadsAt(nodeId).Count == 2 ? "Joint" : "Merge / diverge",
                 _ => "Intersection",
             };
             nodeRoadsLabel.Text = $"Roads: {Network.RoadsAt(nodeId).Count}";
@@ -160,6 +242,13 @@ public partial class LeftToolbar : PanelContainer
             roadEnd.Visible = end is not null;
             if (end is not null)
             {
+                // A one-way road only drives one way through its end: no cars can start (or finish) there.
+                Road only = Network.Roads[Network.RoadsAt(nodeId)[0]];
+                bool oneWay = only.Type == RoadType.OneWay;
+                generatorBox.Editable = !(oneWay && only.NodeB == nodeId);
+                sinkBox.Editable = !(oneWay && only.NodeA == nodeId);
+                endNote.Text = !oneWay ? "" : only.NodeB == nodeId ? "One-way road leads in" : "One-way road leads out";
+                endNote.Visible = oneWay;
                 generatorBox.SetValueNoSignal(end.GeneratorPerMinute);
                 sinkBox.SetValueNoSignal(end.SinkPerMinute);
                 defaultLimitBox.SetValueNoSignal(Mph(end.DefaultSpeedLimit));

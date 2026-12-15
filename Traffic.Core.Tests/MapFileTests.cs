@@ -33,7 +33,33 @@ public class MapFileTests
         Assert.True(newEnd > net.Nodes.Keys.Max());
     }
 
+    [Fact]
+    public void RoadTypesAndPocketsRoundTrip()
+    {
+        var net = TestMaps.Cross();
+        int center = TestMaps.NodeAt(net, 0, 0);
+        int[] roads = [.. net.RoadsAt(center)];
+        Assert.Null(NetworkEditor.SetRoadType(net, roads[0], RoadType.OneWay));
+        Assert.Null(NetworkEditor.SetLaneCount(net, roads[0], 3));
+        Assert.Null(NetworkEditor.SetPockets(net, roads[0], center, Pockets.Left | Pockets.Right));
+        Assert.Null(NetworkEditor.SetPocketLength(net, roads[0], Units.FeetToMeters(200)));
+        Assert.Null(NetworkEditor.SetRoadType(net, roads[1], RoadType.CulDeSac));
+        Assert.Null(NetworkEditor.SetBulbDiameter(net, roads[1], Units.FeetToMeters(100)));
+
+        var stream = new MemoryStream();
+        MapFile.Save(net, stream);
+        var loaded = MapFile.Load(new MemoryStream(stream.ToArray()));
+        foreach (Road r in net.Roads.Values)
+        {
+            Road l = loaded.Roads[r.Id];
+            Assert.Equal((r.Type, r.OneWayLanes, r.BulbDiameter, r.PocketsAtA, r.PocketsAtB, r.PocketLength),
+                (l.Type, l.OneWayLanes, l.BulbDiameter, l.PocketsAtA, l.PocketsAtB, l.PocketLength));
+        }
+    }
+
     [Theory]
+    [InlineData("""{"format":3,"nodes":[{"id":1,"x":0,"y":0,"elevation":0},{"id":2,"x":9,"y":0,"elevation":0}],"roads":[{"id":1,"a":1,"b":2,"curveX":4,"curveY":0,"type":"OneWay","width":18,"oneWayLanes":5}]}""")]
+    [InlineData("""{"format":3,"nodes":[{"id":1,"x":0,"y":0,"elevation":0},{"id":2,"x":9,"y":0,"elevation":0}],"roads":[{"id":1,"a":1,"b":2,"curveX":4,"curveY":0,"type":"OneWay","width":7,"pocketsAtA":"Middle"}]}""")]
     [InlineData("""{"format":1,"nodes":[{"id":1,"x":0,"y":0,"elevation":0}],"roads":[{"id":1,"a":1,"b":2,"curveX":0,"curveY":0,"type":"SingleLane","width":7}]}""")]
     [InlineData("""{"format":99,"nodes":[],"roads":[]}""")]
     [InlineData("""{"format":1,"nodes":[],"roads":[],""")]

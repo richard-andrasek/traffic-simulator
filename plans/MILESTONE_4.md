@@ -6,7 +6,7 @@ From [PLAN.md](PLAN.md), section 10:
 
 Every road type from PLAN section 4.2 except the roundabout (a junction control, milestone 8), and the cars to drive on them: roads with several lanes per direction, cars that change lanes to keep right, to get around a slower car and to reach the lane their next turn needs, lanes that end or begin where two road types join, on- and off-ramps made of one-way roads, turn pockets, cul-de-sacs, and slowing down for bends along a road. **Every car and driver is still identical** ("average"); personalities arrive in milestone 5 and will tune what is built here.
 
-> **Assumptions to confirm** are marked **[A]** and collected in section 10.
+> Assumptions (all confirmed) are collected in section 10.
 
 ---
 
@@ -16,7 +16,7 @@ Every road type from PLAN section 4.2 except the roundabout (a junction control,
 - [ ] The left toolbar has a button per road type: **Single lane, Two lane, One-way, Cul-de-sac**, each drawn with the same click-click-double-click chain as today, with a ghost at the type's real width.
 - [ ] A **Two lane divided** button draws a pair: the ghost shows two 2-lane one-way roads 16 ft apart, and placing it creates **two separate one-way roads**, one each way (section 4.2). There is no divided road type.
 - [ ] Each type is drawn with its markings (section 6): double solid yellow on two lane roads, a yellow left edge, white right edge and direction arrows on one-way roads, dashed white lines between lanes going the same way, and a round bulb at the end of a cul-de-sac.
-- [ ] **Road Properties** shows the type as a drop-down and can switch it (the width resets to the new type's default), plus: Lanes (one-way only, 1–4), **Reverse direction** (one-way and cul-de-sac), Bulb diameter (cul-de-sac), and turn pockets for each end that is an intersection.
+- [ ] **Road Properties** shows the type as a drop-down and can switch it (the width resets to the new type's default), plus: Lanes (one-way only, 1–4), **Reverse direction** (one-way only), Bulb diameter (cul-de-sac), and turn pockets for each end that is an intersection.
 - [ ] Cars on multi-lane roads keep right when the road ahead is clear, move left to get around a car that is slowing down or waiting, and move back right afterwards. They never overlap, and no car changes lanes into a gap smaller than is safe.
 - [ ] Before a turn, cars move into a lane that allows it (leftmost lanes or a left pocket for a left turn, rightmost lanes or a right pocket for a right turn), starting gently far away and firmly close to the turn. A car that can't get over in time carries on and re-routes, rather than stopping in a through lane.
 - [ ] Where a two lane road joins a single lane road, the right lane ends: cars in it merge left before the joint, taking turns (zipper) when traffic is slow, and nobody gets stuck. Going the other way, the new lane fills up as cars move right.
@@ -118,7 +118,7 @@ Turn movements per lane, for right-hand traffic (PLAN section 4.3):
 | with a left pocket | the pocket only | every through lane | as above |
 | with a right pocket | as above | every through lane | the pocket only |
 
-- **Where a turn lands**: a left turn enters the exit road's lane 0, a right turn its rightmost lane **[A]**. Straight on, lane *i* enters lane *i* (from the left; the rightmost lane takes any extra). Cars can change lanes afterwards.
+- **Where a turn lands**: a left turn enters the exit road's lane 0, a right turn its rightmost lane. Straight on, lane *i* enters lane *i* (from the left; the rightmost lane takes any extra). Cars can change lanes afterwards.
 - Fewer connectors means fewer conflicts: one per lane per allowed movement, never two from the same lane to the same road.
 - Conflicts, priorities and the deadlock rule from MILESTONE_3 section 5 are unchanged; they already work connector by connector.
 
@@ -131,19 +131,19 @@ A Node is now one of:
 | **Flow** | 2 roads (a joint); or 3+ roads that are **all one-way** with exactly one leading **in** (a diverge, e.g. an off-ramp) or exactly one leading **out** (a merge, e.g. an on-ramp) | Lanes matched by position (below). No 15 mph cap, only the turn speed. No junction rules except at a merge. |
 | Intersection | anything else with 3+ roads | Uncontrolled junction rules, 15 mph cap. |
 
-`NodeKind` gets `Flow`; joints are flow nodes, so the existing `Joint` value goes **[A]**. (A 2-road Node still merges on Delete node; that rule looks at the road count, not the kind.)
+`NodeKind` gets `Flow`; joints are flow nodes, so the existing `Joint` value goes. (A 2-road Node still merges on Delete node; that rule looks at the road count, not the kind.)
 
 **Lane matching** (`LaneGraph`), for a road (or stack of roads) leading in and one leading out:
-- **Joint**: lanes are matched from the left. If the road ahead has **fewer** lanes, the rightmost lanes **end** at the joint (no connector: a lane drop, so cars in them must merge left before it). If it has **more**, the rightmost incoming lane feeds every extra lane (a lane add) **[A]**.
+- **Joint**: lanes are matched from the left. If the road ahead has **fewer** lanes, the rightmost lanes **end** at the joint (no connector: a lane drop, so cars in them must merge left before it). If it has **more**, the rightmost incoming lane feeds every extra lane (a lane add).
 - **Merge**: the **main** road is the incoming road heading most nearly straight into the outgoing one; the others are side roads (ramps), on its left or right. The main road's lanes keep their positions on the outgoing road, aligned to the side away from the ramp. The ramp's lanes take the outgoing lanes left on its side. If none are left, the ramp lanes all join the outermost lane on their side, and the ramp **yields** to the main road there (the conflict rules already handle two connectors into one lane; the main road gets `First`).
   - So a ramp joining a 2-lane one-way road that continues as 3 lanes gets its own lane (an acceleration lane), which a later joint down to 2 lanes turns into a lane drop. That is the realistic way to build it, and needs no special code.
 - **Diverge**: the mirror image. The main outgoing road is the straightest; its lanes take the incoming lanes from the side away from the ramp. The ramp gets the remaining incoming lanes on its side; if there are none, the outermost incoming lane on that side feeds both (an option lane).
 - A joint between a two-way road and a one-way road matches the direction that exists on both; the other direction's lanes just end.
 
 ### 4.6 Cul-de-sacs
-- The bulb is drawn and the cul-de-sac defaults apply only while the road's Node B is a road end. **Reverse direction** moves the bulb to the other end.
+- The bulb is drawn and the cul-de-sac defaults apply only while the road's Node B is a road end. A cul-de-sac can't be reversed: to put the bulb at the other end, draw it again.
 - A road end that becomes the bulb end gets `RoadEnd.CulDeSac` (0.1/min, 2/min, 25 mph, as in PLAN section 4.5) instead of `RoadEnd.Default`.
-- Cars arriving at a cul-de-sac are absorbed there (they've reached the houses); cars created there start in the bulb. Driving around the bulb to turn back comes with U-turns and turnarounds **[A]** (section 9).
+- Cars arriving at a cul-de-sac are absorbed there (they've reached the houses); cars created there start in the bulb. Driving around the bulb to turn back comes with U-turns and turnarounds (section 9).
 
 ---
 
@@ -159,7 +159,7 @@ public enum RoadType { SingleLane, TwoLane, OneWay, CulDeSac }   // new values a
 |---|---|
 | `RoadType Type` | Becomes settable (`internal set`). |
 | `int OneWayLanes` | 1–4. Used only by one-way roads. |
-| `float BulbDiameter` | Meters. Used only by cul-de-sacs. 40–150 ft **[A]**. |
+| `float BulbDiameter` | Meters. Used only by cul-de-sacs. 40–150 ft. |
 | `Pockets PocketsAtA`, `PocketsAtB` | Pockets on the approach **into** Node A / Node B. |
 | `float PocketLength` | Meters, 50–500 ft. |
 
@@ -176,14 +176,14 @@ public enum RoadType { SingleLane, TwoLane, OneWay, CulDeSac }   // new values a
 | `AddDividedRoad(network, rightFrom, rightTo, leftFrom, leftTo, out rightEnd, out leftEnd)` | Two 2-lane one-way roads in one edit: the right one drawn `rightFrom → rightTo`, the left one `leftTo → leftFrom` (so it drives back). Each pair of anchors is resolved, split and crossed like `AddRoad`. The Godot tool works out the offset anchors with `DividedRoad.Offsets(line, gap)` in Geometry. |
 | `SetRoadType(network, roadId, type)` | Resets width (and one-way lanes to 2). Deletes signs for a direction the road no longer has. Drops pockets the new type can't have. |
 | `SetLaneCount(network, roadId, lanes)` | One-way only, 1–4; resets width. |
-| `ReverseRoad(network, roadId)` | One-way and cul-de-sac only. Swaps Node A and B, so the road keeps its id and shape; pockets swap ends; each sign keeps its place (`t → 1 − t`) and keeps applying to the road's traffic **[A]**. |
+| `ReverseRoad(network, roadId)` | One-way only (refused for a cul-de-sac). Swaps Node A and B, so the road keeps its id and shape; pockets swap ends; each sign keeps its place (`t → 1 − t`) and keeps applying to the road's traffic. |
 | `SetBulbDiameter(network, roadId, diameter)` | Cul-de-sac only. |
 | `SetPockets(network, roadId, nodeId, pockets)`, `SetPocketLength(network, roadId, length)` | Refused if the end isn't an intersection or the type can't have that pocket. |
 | `AddSign` | On a one-way road, always for its direction; `FlipSign` is refused there. |
 
 Existing edits:
 - **Split**: both halves keep type, width and lanes; the bulb only matters on the half that keeps Node B; pockets at A stay with the first half, pockets at B with the second.
-- **Merge**: the merged road keeps the longer road's type, width, lanes and bulb (as today). If it's one-way it runs the way the longer road's traffic ran, reversing if needed. Each end keeps the pockets it had **[A]**.
+- **Merge**: the merged road keeps the longer road's type, width, lanes and bulb (as today). If it's one-way it runs the way the longer road's traffic ran, reversing if needed. Each end keeps the pockets it had.
 - After every edit, pockets on an end that is no longer an intersection are removed.
 
 ### `LaneGraph` (changes)
@@ -219,7 +219,7 @@ incentive:  ã_c − a_c + Politeness · (ã_n − a_n + ã_o − a_o)  >  Thres
                                                                   plus  StrategicBias · urgency (away from one)
 ```
 
-Every driver uses the same values until milestone 5 **[A]**:
+Every driver uses the same values until milestone 5:
 
 | Parameter | Value |
 |---|---|
@@ -233,15 +233,15 @@ Every driver uses the same values until milestone 5 **[A]**:
 
 ### `Simulation.Step()` (changes)
 1. **Network changed**: as before, keyed by the new `LaneId`. Survivors re-route on links from their current link.
-2. **Spawn**: the destination is picked first, then the entry lane: the rightmost lane with room that serves the route, else the rightmost lane with room **[A]**. A road end with no lane leading out (the end of a one-way road) never generates; one with no lane leading in is never a destination.
+2. **Spawn**: the destination is picked first, then the entry lane: the rightmost lane with room that serves the route, else the rightmost lane with room. A road end with no lane leading out (the end of a one-way road) never generates; one with no lane leading in is never a destination.
 3. **Decide** acceleration as today, with curve caps added to the caps ahead (`SlowingForCurve`).
 4. **Lane changes**, after accelerations are decided and before anyone moves, in car order so two cars can't take the same gap in one tick:
-   - **Urgency**: if the car's lane doesn't serve its next link, `urgency = clamp(1 − (distance to the lane's end ÷ lane changes needed) ÷ UrgencyDistance, 0, 1)` with `UrgencyDistance = 300 m` (about 1,000 ft) **[A]**. Otherwise 0.
+   - **Urgency**: if the car's lane doesn't serve its next link, `urgency = clamp(1 − (distance to the lane's end ÷ lane changes needed) ÷ UrgencyDistance, 0, 1)` with `UrgencyDistance = 300 m` (about 1,000 ft). Otherwise 0.
    - Each neighbor lane that exists at the car's position is tested with `Mobil`, using the leader and follower found at the matching centerline distance on that lane. The best one that passes is taken: the car moves to that lane at the matching distance, its `Route` is rebuilt, and `LateralOffset` starts at the lane spacing.
    - A car doesn't change lanes on a connector, within 2 s of the end of its lane, or less than `MinSecondsBetweenChanges` after its last change.
 5. **Missed turn**: a car that reaches its junction decision point (MILESTONE_3's stopping distance + 5 m) still in a lane that doesn't serve its next link gives up: it re-routes from the links its lane does reach (shortest total), and carries on. It only **stops** at the end of a lane that goes nowhere (a lane drop), where it waits for a gap (`WaitingToMerge`).
-6. **Zipper**: when a car is waiting to merge, the nearest car behind it in the lane it wants treats it as its leader (it holds back and lets it in), unless that car let someone in within the last 4 s. So a slow lane drop alternates one from each lane **[A]**.
-7. **No passing on the right**, as far as MOBIL is concerned: a move to the right is never taken *to get ahead* (only the keep-right bias and target lanes count for it). A car already in a faster right lane can still drive past a slower car on its left; stopping that waits for the rule-breaking trait in milestone 5 **[A]**.
+6. **Zipper**: when a car is waiting to merge, the nearest car behind it in the lane it wants treats it as its leader (it holds back and lets it in), unless that car let someone in within the last 4 s. So a slow lane drop alternates one from each lane.
+7. **No passing on the right**, as far as MOBIL is concerned: a move to the right is never taken *to get ahead* (only the keep-right bias and target lanes count for it). A car already in a faster right lane can still drive past a slower car on its left; stopping that waits for the rule-breaking trait in milestone 5.
 8. Moving, signs, sinks: as before. A sign applies to every lane of its direction. A sink accepts a car from any lane; the rate is for the whole road end.
 
 ### `MarkingLayout` (changes)
@@ -273,7 +273,7 @@ The view still draws each road's main pavement as a line of the road's width, pl
 
 - **Pockets**: a solid white line between the pocket and the next lane, an arrow near the stop line, and the widened pavement from `Areas`.
 - **Bulb**: an asphalt disc of the bulb diameter centered on the road's end, with a white edge line around it.
-- **Lane drops and adds** at joints: no special paint in this milestone **[A]**; the lane just ends at the joint's pavement disc.
+- **Lane drops and adds** at joints: no special paint in this milestone; the lane just ends at the joint's pavement disc.
 - Lines still stop short of intersections; at flow nodes they run up to the Node.
 
 ---
@@ -304,7 +304,7 @@ Draws `Areas` first, then roads, joins, markings and `Arrows`. Signs sit beside 
 │ Type    [One-way        ▾]    │   Single lane, Two lane, One-way, Cul-de-sac
 │ Width   [  26 ] ft            │
 │ Lanes   [   2 ]               │   one-way only
-│ [ Reverse direction ]         │   one-way and cul-de-sac
+│ [ Reverse direction ]         │   one-way only
 │ Bulb    [  80 ] ft            │   cul-de-sac only
 │ Turn pockets                  │   only ends that are intersections
 │  Into node 7  [ ] Left [x] Right
@@ -362,23 +362,44 @@ Draws `Areas` first, then roads, joins, markings and `Arrows`. Signs sit beside 
 
 ---
 
-## 10. Assumptions to confirm
+## 10. Assumptions (all confirmed)
 
 1. ✅ **Decided by Richard: Two lane divided is not a road type.** Its toolbar button draws two 2-lane one-way roads, one each way, 16 ft apart, and placing them creates two separate roads. Confirmed: the 16 ft is the ground between the two pavements; each road snaps, splits and crosses on its own; nothing links the pair afterwards.
 2. ✅ **Confirmed: One-way roads** default to 2 lanes, 1–4 allowed, drive the way they were drawn, and have a **Reverse direction** button. Changing the lane count resets the width to 12 ft per lane + 2 ft.
 3. ✅ **Confirmed: Switching road type** resets the width to the new type's default, and deletes signs for a direction the road no longer has.
 4. ✅ **Confirmed: Turn pockets**: right pockets on any road (the road widens), left pockets only on one-way roads (widening to the left, into the gap on a divided pair). Left pockets on two-way roads and the center two-way left turn lane wait for a later milestone. Pocket length is one value per road, default 150 ft, 50–500 ft.
-5. **Lane use at intersections**: left turns from lane 0 (or the left pocket only), right turns from the rightmost lane (or the right pocket only), straight on from every through lane. Turns land in the exit road's nearest lane; straight on keeps the lane position.
-6. **Lane drops and adds at joints happen on the right**: a road continuing with fewer lanes loses its rightmost lanes; with more, the new lanes start on the right.
-7. **Merges and diverges of one-way roads** are "flow nodes": no 15 mph cap, no intersection rules; the straightest road is the main road; ramps get their own lanes if the outgoing road has room, and yield to the main road if not. All other 3+ road Nodes stay uncontrolled intersections. `NodeKind.Joint` becomes part of `Flow`.
-8. **MOBIL values** for the average driver: politeness 0.3, threshold 0.2 m/s², keep-right bias 0.3 m/s², safe braking 4 m/s² (6 when urgent), 3 s per lane change, at least 4 s between changes.
-9. **Strategic layer**: urgency builds over the last 1,000 ft per lane change needed. A car that hasn't reached a lane for its turn by the decision point re-routes instead of stopping; cars only stop and wait at a lane that ends.
-10. **Zipper courtesy** for everyone: at a lane drop, the first car behind a waiting merger lets it in (once every 4 s). Milestone 5 makes this depend on inconsideration.
-11. **Passing on the right**: MOBIL never moves right to get ahead, but a car already in a faster right lane isn't stopped from driving past. Real undertaking rules come with rule breaking in milestone 5.
-12. **Lane changes move the car to the new lane at once** for traffic purposes (leaders, gaps), and slide it across over 3 s only in how it's drawn. With accidents off this is safe; milestone 9 may need the car to occupy both lanes while it crosses.
-13. **Spawning** picks the destination first, then the rightmost lane with room that serves the route.
-14. **One-way road ends**: the start of a one-way road only generates and its end only absorbs; the panel greys the rate that can't apply rather than refusing it.
-15. **Cul-de-sacs**: the bulb sits at Node B (where you finished drawing), 80 ft default, 40–150 ft. Cars are absorbed at the bulb; driving around it to turn back waits for U-turns. Reversing the road moves the bulb.
-16. **Curves along a road** use the same 0.25 g sideways comfort as turns at Nodes.
-17. **No paint for lane drops** yet; the lane simply ends at the joint.
-18. **Map format 3** writes road types and pockets as names, and still reads format 2's numbers.
+5. ✅ **Confirmed: Lane use at intersections**: left turns from lane 0 (or the left pocket only), right turns from the rightmost lane (or the right pocket only), straight on from every through lane. Turns land in the exit road's nearest lane; straight on keeps the lane position.
+6. ✅ **Confirmed: Lane drops and adds at joints happen on the right**: a road continuing with fewer lanes loses its rightmost lanes; with more, the new lanes start on the right.
+7. ✅ **Confirmed: Merges and diverges of one-way roads** are "flow nodes": no 15 mph cap, no intersection rules; the straightest road is the main road; ramps get their own lanes if the outgoing road has room, and yield to the main road if not. All other 3+ road Nodes stay uncontrolled intersections. `NodeKind.Joint` becomes part of `Flow`.
+8. ✅ **Confirmed: MOBIL values** for the average driver: politeness 0.3, threshold 0.2 m/s², keep-right bias 0.3 m/s², safe braking 4 m/s² (6 when urgent), 3 s per lane change, at least 4 s between changes.
+9. ✅ **Confirmed: Strategic layer**: urgency builds over the last 1,000 ft per lane change needed. A car that hasn't reached a lane for its turn by the decision point re-routes instead of stopping; cars only stop and wait at a lane that ends.
+10. ✅ **Confirmed: Zipper courtesy** for everyone: at a lane drop, the first car behind a waiting merger lets it in (once every 4 s). Milestone 5 makes this depend on inconsideration.
+11. ✅ **Confirmed: Passing on the right**: MOBIL never moves right to get ahead, but a car already in a faster right lane isn't stopped from driving past. Real undertaking rules come with rule breaking in milestone 5.
+12. ✅ **Confirmed: Lane changes move the car to the new lane at once** for traffic purposes (leaders, gaps), and slide it across over 3 s only in how it's drawn. With accidents off this is safe; milestone 9 may need the car to occupy both lanes while it crosses.
+13. ✅ **Confirmed: Spawning** picks the destination first, then the rightmost lane with room that serves the route.
+14. ✅ **Confirmed: One-way road ends**: the start of a one-way road only generates and its end only absorbs; the panel greys the rate that can't apply rather than refusing it.
+15. ✅ **Confirmed: Cul-de-sacs**: the bulb sits at Node B (where you finished drawing), 80 ft default, 40–150 ft. Cars are absorbed at the bulb; driving around it to turn back waits for U-turns. A cul-de-sac **can't be reversed** (Richard); the bulb stays where you finished drawing.
+16. ✅ **Confirmed: Curves along a road** use the same 0.25 g sideways comfort as turns at Nodes.
+17. ✅ **Confirmed: No paint for lane drops** yet; the lane simply ends at the joint.
+18. ✅ **Confirmed: Map format 3** writes road types and pockets as names, and still reads format 2's numbers.
+
+---
+
+## 11. As built
+
+Where the code differs from the plan above, or settles something it left open.
+
+1. **`NetworkEditor.AddRoad`** takes the type as its last, optional parameter (`AddRoad(network, from, to, out endNode, type = SingleLane)`), so Milestone 2 and 3 callers are unchanged.
+2. **`MarkingLayout.Areas`** became two lists: `PocketPavement` (strips beside the road) and `Bulbs` (discs). Pockets start square: the 50 ft taper isn't drawn.
+3. **Map format 3**: format 2 files already wrote types as names (since Milestone 2), so there are no numbers to convert. Format 3 adds optional `oneWayLanes`, `bulbDiameter`, `pocketsAtA`, `pocketsAtB` and `pocketLength`, written only where they apply. Numbers for types or pockets are refused.
+4. **Ghosts**: no direction arrow on a one-way ghost; the arrows appear on the placed road. The cul-de-sac ghost shows its bulb.
+5. **Drawing a divided road**: the line you draw (the median) snaps to grid and angle as usual; each of the two roads' ends then snaps to a Node or road on its own. At a bend, the last pair's end Nodes move to the corner where the offset lines meet, so the gap stays 16 ft around the bend (only if those ends were placed free, not snapped to something).
+6. **Merges**: only the side road's connector yields (`Merging`). The main road never waits or reserves the merge. Flagging both let main road traffic hold the merge forever, so ramp cars never got in.
+7. **Merges**: a car on another connector into the same lane, nearer the end, counts as the car ahead, so cars don't drive into each other as they join.
+8. **Bends and turns**: a car above its desired speed now brakes as hard as it needs to meet each speed cap in time (up to 8 m/s²). IDM alone braked too gently and took bends about 3 m/s too fast. A car that starts on a bend starts at the bend's speed.
+9. **Zipper**: a merger may change lanes right up to the end of its lane (that is where it waits), and in front of the car letting it in at any gap, without the safe-braking check, since that car is already holding back for it.
+10. **Road Properties**: Width now has its label above the box, like the other fields. A refused edit (for example a left pocket on a two-way road) shows its reason in orange under the fields.
+11. **Node Properties**: a Flow Node shows "Joint" (2 roads) or "Merge / diverge". At a one-way road's end the generator (or sink) box is greyed with "One-way road leads in" (or "leads out").
+12. **New cars start at speed** (Richard, after the first build): a generator lets a car in only once there's a safe following gap (1.5 s plus 7 ft) for the end's speed limit, or for the speed of a slower car ahead. It enters at the limit, or no slower than that car. Until then it counts as Waiting, which stops at 100. A car arriving close behind the last one can start a little under the limit, since the one ahead is still easing off.
+13. **Merges and lane changes**: a car still on a connector into a lane counts as the car behind when another car changes into that lane.
+14. **Tests**: 106 Core tests pass, including the new `RoadTypeTests`, `LaneMatchingTests`, `MobilTests`, `LaneScenarioTests` and map format 3 round-trip tests.

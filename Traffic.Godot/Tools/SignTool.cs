@@ -24,7 +24,8 @@ public partial class SignTool : Node2D
             Vector2 mouse = GetGlobalMousePosition();
             Pick pick = Picker.At(Network, null, mouse, GetCanvasTransform().X.Length());
             if (pick.Kind == PickKind.Road)
-                target = (pick.Id, pick.T, Picker.ClickedForwardSide(Network, pick.Id, pick.T, mouse));
+                target = (pick.Id, pick.T, Network.Roads[pick.Id].Type == RoadType.OneWay // one-way: always its direction
+                    || Picker.ClickedForwardSide(Network, pick.Id, pick.T, mouse));
         }
         QueueRedraw();
     }

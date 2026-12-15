@@ -13,9 +13,9 @@ public class LaneGraphTests
         var graph = LaneGraph.Build(net);
         Road road = net.Roads.Values.Single();
         float quarter = road.Width / 4;
-        Lane forward = graph.Lanes[new(road.Id, true)], backward = graph.Lanes[new(road.Id, false)];
-        Assert.Equal(new Vector2(0, quarter), forward.Points[0]);        // driving toward +x, right is +y (y-down)
-        Assert.Equal(new Vector2(100, -quarter), backward.Points[0]);   // driving back toward -x, right is -y
+        Lane forward = graph.Lanes[new(road.Id, true, 0)], backward = graph.Lanes[new(road.Id, false, 0)];
+        Assert.True(Vector2.Distance(new Vector2(0, quarter), forward.Points[0]) < 1e-4f);       // driving toward +x, right is +y (y-down)
+        Assert.True(Vector2.Distance(new Vector2(100, -quarter), backward.Points[0]) < 1e-4f);  // driving back toward -x, right is -y
         Assert.Equal(100, forward.Length, 3);                           // road ends: lanes run right to the Node
     }
 
@@ -27,7 +27,7 @@ public class LaneGraphTests
         int center = NodeAt(net, 0, 0);
         float radius = net.JoinRadius(center);
         foreach (int roadId in net.RoadsAt(center))
-            Assert.Equal(200 - radius, graph.Lanes[LaneGraph.In(net, roadId, center)].Length, 2);
+            Assert.Equal(200 - radius, graph.LanesOf(LaneGraph.In(net, roadId, center))[0].Length, 2);
     }
 
     [Fact]
@@ -98,8 +98,8 @@ public class LaneGraphTests
         int road = net.Roads.Keys.Single();
         Assert.Null(NetworkEditor.AddSign(net, road, 0.25f, false, Units.MphToMetersPerSecond(25), out _));
         var graph = LaneGraph.Build(net);
-        Assert.Empty(graph.Lanes[new(road, true)].Signs);
-        var (distance, limit) = Assert.Single(graph.Lanes[new(road, false)].Signs);
+        Assert.Empty(graph.Lanes[new(road, true, 0)].Signs);
+        var (distance, limit) = Assert.Single(graph.Lanes[new(road, false, 0)].Signs);
         Assert.Equal(75, distance, 1);
         Assert.Equal(25, Units.MetersPerSecondToMph(limit), 3);
     }

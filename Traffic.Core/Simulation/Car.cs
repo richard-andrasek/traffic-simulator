@@ -2,7 +2,7 @@ using System.Numerics;
 
 namespace Traffic.Core;
 
-public enum CarActivity { Driving, Following, SlowingForTurn, Yielding, WaitingForRoom, WaitingToExit }
+public enum CarActivity { Driving, Following, SlowingForTurn, SlowingForCurve, Yielding, WaitingForRoom, WaitingToExit, ChangingLane, WaitingToMerge }
 
 /// <summary>One car. Every car is the same size and drives with the same IDM values until personalities.</summary>
 public sealed class Car(int id, int origin, float limit, float hue)
@@ -14,8 +14,14 @@ public sealed class Car(int id, int origin, float limit, float hue)
     public int Origin { get; } = origin;
     public int Destination { get; internal set; }
 
-    /// <summary>Lanes and connectors from where the car is to its destination. Its front bumper is
-    /// Distance meters along Route[RouteIndex].</summary>
+    /// <summary>The road-level route: one link per road, ending at the destination. LinkIndex is the link of the lane
+    /// the car is on, or (on a connector) the lane it is heading into.</summary>
+    public IReadOnlyList<LinkId> Links { get; internal set; } = [];
+    public int LinkIndex { get; internal set; }
+
+    /// <summary>Lanes and connectors ahead if the car stays in its lane (LaneGraph.Path), rebuilt after every lane
+    /// change. It ends early when its lane doesn't lead on along Links. Its front bumper is Distance meters along
+    /// Route[RouteIndex].</summary>
     public IReadOnlyList<Segment> Route { get; internal set; } = [];
     public int RouteIndex { get; internal set; }
     public float Distance { get; internal set; }
@@ -36,6 +42,9 @@ public sealed class Car(int id, int origin, float limit, float hue)
     public Vector2 PreviousPosition { get; internal set; }
     public float PreviousHeading { get; internal set; }
 
+    /// <summary>Sideways distance (positive to the right) still to slide after a lane change; drawing only.</summary>
+    public float LateralOffset { get; internal set; }
+
     /// <summary>0–1, for drawing.</summary>
     public float Hue { get; } = hue;
 
@@ -46,6 +55,15 @@ public sealed class Car(int id, int origin, float limit, float hue)
 
     /// <summary>The intersection connector the car has committed to; nobody else enters a conflicting one meanwhile.</summary>
     internal Connector? Reserved { get; set; }
+
+    internal double LastLaneChange { get; set; } = double.NegativeInfinity;
+
+    /// <summary>This tick's desired speed (limit, lowered for turns and bends ahead).</summary>
+    internal float DesiredSpeed { get; set; }
+
+    /// <summary>Zipper: a car waiting to merge into this car's lane, which this car holds back for.</summary>
+    internal Car? LetIn { get; set; }
+    internal double LastLetIn { get; set; } = double.NegativeInfinity;
 
     /// <summary>This tick's leader, as found before anyone moved.</summary>
     internal float? LeaderGap { get; set; }
@@ -63,5 +81,6 @@ public sealed class Car(int id, int origin, float limit, float hue)
         var (rear, direction) = Route[k].At(MathF.Max(back, 0));
         rear += direction * MathF.Min(back, 0);
         Heading = MathF.Atan2(Position.Y - rear.Y, Position.X - rear.X);
+        Position += LateralOffset * new Vector2(-MathF.Sin(Heading), MathF.Cos(Heading));
     }
 }

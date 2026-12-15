@@ -11,6 +11,7 @@ public partial class RoadsView : Node2D
     static readonly Color YellowLine = new("#F2C200");
     public const float SignSize = 4 * Units.MetersPerFoot; // sign panel width; signs are drawn larger than life to stay readable
     const int SignFontSize = 32;
+    const float ArrowLength = 10 * Units.MetersPerFoot;
 
     Main main = null!;
     RoadNetwork? drawnNetwork;
@@ -34,6 +35,10 @@ public partial class RoadsView : Node2D
         drawnVersion = network.Version;
         float pixelsPerMeter = drawnPixelsPerMeter = PixelsPerMeter;
 
+        foreach (PavementStrip strip in MarkingLayout.PocketPavement(network))
+            DrawPolyline([.. strip.Line.Select(p => p.ToGodot())], Asphalt, strip.Width);
+        foreach (PavementDisc bulb in MarkingLayout.Bulbs(network))
+            DrawCircle(bulb.Center.ToGodot(), bulb.Radius, Asphalt);
         foreach (Road road in network.Roads.Values)
             DrawPolyline(network.CurveOf(road.Id).Flatten().ToGodot(), Asphalt, road.Width);
         foreach (int nodeId in network.Nodes.Keys)
@@ -45,8 +50,22 @@ public partial class RoadsView : Node2D
         float lineWidth = Mathf.Max(MarkingLayout.LineWidth, MinMarkingPixels / pixelsPerMeter);
         foreach (Marking marking in MarkingLayout.For(network))
             DrawPolyline([.. marking.Points.Select(p => p.ToGodot())], marking.Color == MarkingColor.Yellow ? YellowLine : WhiteLine, lineWidth);
+        foreach (PaintedArrow arrow in MarkingLayout.Arrows(network))
+            DrawArrow(arrow, lineWidth * 2);
         foreach (SpeedSign sign in network.Signs.Values)
             DrawSign(Picker.SignPosition(network, sign).ToGodot(), Mathf.RoundToInt(Units.MetersPerSecondToMph(sign.Limit)).ToString());
+    }
+
+    /// <summary>A lane arrow: straight, or bending left or right halfway along.</summary>
+    void DrawArrow(PaintedArrow arrow, float width)
+    {
+        Vector2 point = arrow.Point.ToGodot(), along = arrow.Direction.ToGodot().Normalized(), right = new(-along.Y, along.X);
+        Vector2 tail = point - along * ArrowLength / 2, bend = arrow.Kind == Turn.Straight ? tail : point;
+        Vector2 head = arrow.Kind switch { Turn.Left => -right, Turn.Right => right, _ => along };
+        Vector2 tip = bend + head * (arrow.Kind == Turn.Straight ? ArrowLength : ArrowLength / 2);
+        Vector2 side = new(-head.Y, head.X);
+        DrawPolyline([tail, bend, tip], WhiteLine, width);
+        DrawColoredPolygon([tip + head * width, tip - head * ArrowLength / 4 + side * ArrowLength / 6, tip - head * ArrowLength / 4 - side * ArrowLength / 6], WhiteLine);
     }
 
     /// <summary>A white panel with a black border and the limit, upright on screen.</summary>

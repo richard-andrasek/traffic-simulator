@@ -20,9 +20,9 @@ public class RouterTests
 
         var route = Router.Route(graph, LaneGraph.Out(net, net.RoadsAt(start)[0], start), goal, net.Nodes[goal].Position);
         Assert.NotNull(route);
-        // Straight along the bottom: start lane, connector, bottom road, connector, goal lane.
-        Assert.Equal(5, route.Count);
-        Assert.Equal(goal, ((Lane)route[^1]).ToNode);
+        // Straight along the bottom: start road, bottom road, goal road.
+        Assert.Equal(3, route.Count);
+        Assert.Equal(goal, graph.LanesOf(route[^1])[0].ToNode);
     }
 
     [Fact]

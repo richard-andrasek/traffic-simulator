@@ -10,6 +10,9 @@ public sealed class EditorState
     public int SelectedId { get; private set; }
     public bool SnapEnabled { get; set; } = true;
 
+    /// <summary>The road type DrawRoad draws; null draws a divided road (two one-way roads).</summary>
+    public RoadType? DrawType { get; private set; } = RoadType.SingleLane;
+
     public int? SelectedRoad => Selected(PickKind.Road);
     public int? SelectedNode => Selected(PickKind.Node);
     public int? SelectedSign => Selected(PickKind.Sign);
@@ -18,6 +21,15 @@ public sealed class EditorState
     public event Action? Changed;
 
     public void SetTool(EditorTool tool) => Set(tool, PickKind.None, 0);
+
+    public void SetDrawTool(RoadType? type)
+    {
+        bool changed = DrawType != type;
+        DrawType = type;
+        Set(EditorTool.DrawRoad, PickKind.None, 0);
+        if (changed)
+            Changed?.Invoke();
+    }
 
     /// <summary>Road, Node, Sign or Car.</summary>
     public void Select(PickKind kind, int id) => Set(Tool, kind, id);

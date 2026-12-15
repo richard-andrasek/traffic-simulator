@@ -4,14 +4,15 @@ using System.Text.Json.Serialization;
 
 namespace Traffic.Core;
 
-/// <summary>JSON save/load of a road network. All values in SI (meters, m/s). Reads format 1 (milestone 2) too.</summary>
+/// <summary>JSON save/load of a road network. All values in SI (meters, m/s). Reads formats 1 and 2 (milestones 2 and 3) too.</summary>
 public static class MapFile
 {
-    const int Format = 2;
+    const int Format = 3;
 
     sealed record MapDto(int Format, List<NodeDto> Nodes, List<RoadDto> Roads, List<SignDto>? Signs);
     sealed record NodeDto(int Id, float X, float Y, float Elevation, RoadEnd? End);
-    sealed record RoadDto(int Id, int A, int B, float CurveX, float CurveY, RoadType Type, float Width);
+    sealed record RoadDto(int Id, int A, int B, float CurveX, float CurveY, RoadType Type, float Width,
+        int? OneWayLanes = null, float? BulbDiameter = null, Pockets? PocketsAtA = null, Pockets? PocketsAtB = null, float? PocketLength = null);
     sealed record SignDto(int Id, int Road, float T, bool Forward, float Limit);
 
     static readonly JsonSerializerOptions Options = new()
@@ -25,7 +26,13 @@ public static class MapFile
     public static void Save(RoadNetwork network, Stream stream) => JsonSerializer.Serialize(stream, new MapDto(
         Format,
         [.. network.Nodes.Values.Select(n => new NodeDto(n.Id, n.Position.X, n.Position.Y, n.Elevation, n.End))],
-        [.. network.Roads.Values.Select(r => new RoadDto(r.Id, r.NodeA, r.NodeB, r.CurvePoint.X, r.CurvePoint.Y, r.Type, r.Width))],
+        [.. network.Roads.Values.Select(r => new RoadDto(r.Id, r.NodeA, r.NodeB, r.CurvePoint.X, r.CurvePoint.Y, r.Type, r.Width,
+            // Only what the road's type uses is written.
+            r.Type == RoadType.OneWay ? r.OneWayLanes : null,
+            r.Type == RoadType.CulDeSac ? r.BulbDiameter : null,
+            r.PocketsAtA == Pockets.None ? null : r.PocketsAtA,
+            r.PocketsAtB == Pockets.None ? null : r.PocketsAtB,
+            r.PocketsAtA != Pockets.None || r.PocketsAtB != Pockets.None ? r.PocketLength : null))],
         [.. network.Signs.Values.Select(s => new SignDto(s.Id, s.RoadId, s.T, s.Forward, s.Limit))]),
         Options);
 
@@ -43,8 +50,8 @@ public static class MapFile
         }
         if (map is null || map.Nodes is null || map.Roads is null)
             throw new InvalidDataException("Not a valid map file: missing nodes or roads.");
-        if (map.Format is not (1 or Format))
-            throw new InvalidDataException($"Unsupported map format {map.Format} (this version reads formats 1 and {Format}).");
+        if (map.Format is not (1 or 2 or Format))
+            throw new InvalidDataException($"Unsupported map format {map.Format} (this version reads formats 1 to {Format}).");
 
         var network = new RoadNetwork();
         foreach (NodeDto n in map.Nodes)
@@ -62,7 +69,18 @@ public static class MapFile
             Require(r.Width >= NetworkEditor.MinRoadWidthFeet * Units.MetersPerFoot && r.Width <= NetworkEditor.MaxRoadWidthFeet * Units.MetersPerFoot,
                 $"road {r.Id} has a bad width");
             Require(Enum.IsDefined(r.Type), $"road {r.Id} has an unknown type");
-            network.AddRoad(r.A, r.B, new Vector2(r.CurveX, r.CurveY), r.Type, r.Width, r.Id);
+            Require(r.OneWayLanes is null or (>= 1 and <= RoadTypes.MaxOneWayLanes), $"road {r.Id} has a bad lane count");
+            Require(r.BulbDiameter is null || InFeet(r.BulbDiameter.Value, RoadTypes.MinBulbFeet, RoadTypes.MaxBulbFeet), $"road {r.Id} has a bad bulb diameter");
+            Require(r.PocketLength is null || InFeet(r.PocketLength.Value, RoadTypes.MinPocketFeet, RoadTypes.MaxPocketFeet), $"road {r.Id} has a bad pocket length");
+            Require(r.PocketsAtA is null or (>= Pockets.None and <= (Pockets.Left | Pockets.Right))
+                && r.PocketsAtB is null or (>= Pockets.None and <= (Pockets.Left | Pockets.Right)), $"road {r.Id} has bad pockets");
+            var road = new Road(r.Id, r.A, r.B, new Vector2(r.CurveX, r.CurveY), r.Type, r.Width);
+            road.OneWayLanes = r.OneWayLanes ?? road.OneWayLanes;
+            road.BulbDiameter = r.BulbDiameter ?? road.BulbDiameter;
+            road.PocketLength = r.PocketLength ?? road.PocketLength;
+            // Pockets where they aren't allowed (the end isn't an intersection) are dropped by Normalize.
+            (road.PocketsAtA, road.PocketsAtB) = (r.PocketsAtA ?? Pockets.None, r.PocketsAtB ?? Pockets.None);
+            network.AddRoad(road);
         }
         foreach (SignDto s in map.Signs ?? [])
         {
@@ -71,9 +89,12 @@ public static class MapFile
             Require(network.Roads.ContainsKey(s.Road), $"sign {s.Id} is on a missing road");
             network.SetSign(new SpeedSign(s.Id, s.Road, s.T, s.Forward, s.Limit));
         }
-        network.NormalizeRoadEnds();
+        network.Normalize();
         return network;
     }
+
+    static bool InFeet(float meters, float min, float max) =>
+        float.IsFinite(meters) && meters >= min * Units.MetersPerFoot - 1e-4f && meters <= max * Units.MetersPerFoot + 1e-4f;
 
     static void Require(bool condition, string problem)
     {

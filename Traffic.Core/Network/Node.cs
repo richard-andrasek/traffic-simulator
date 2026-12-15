@@ -16,7 +16,10 @@ public sealed class Node(int id, Vector2 position, float elevation)
     public RoadEnd? End { get; internal set; }
 }
 
-public enum NodeKind { RoadEnd, Joint, Intersection }
+/// <summary>Flow: a joint between two roads, or where one-way roads merge (several in, one out) or diverge
+/// (one in, several out). Cars follow their lanes through it at road speed. Anything else with 3+ roads is an
+/// uncontrolled intersection.</summary>
+public enum NodeKind { RoadEnd, Flow, Intersection }
 
 /// <summary>What a road end does: cars per minute in and out, and the limit new cars from here believe (m/s).</summary>
 public sealed record RoadEnd(float GeneratorPerMinute, float SinkPerMinute, float DefaultSpeedLimit)
@@ -25,6 +28,9 @@ public sealed record RoadEnd(float GeneratorPerMinute, float SinkPerMinute, floa
 
     /// <summary>Until the Settings… dialog: 10/min in, 20/min out, 35 mph.</summary>
     public static readonly RoadEnd Default = new(10, 20, Units.MphToMetersPerSecond(35));
+
+    /// <summary>The bulb end of a cul-de-sac: 0.1/min in, 2/min out, 25 mph.</summary>
+    public static readonly RoadEnd CulDeSac = new(0.1f, 2, Units.MphToMetersPerSecond(25));
 
     /// <summary>Null when every value is allowed, otherwise what's wrong.</summary>
     public string? Problem() =>
