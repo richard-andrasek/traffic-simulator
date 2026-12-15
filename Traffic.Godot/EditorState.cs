@@ -1,37 +1,52 @@
 using Traffic.Core;
 
-public enum EditorTool { Select, DrawRoad }
+public enum EditorTool { Select, DrawRoad, PlaceSign }
 
-/// <summary>What the editor is doing: active tool, selection (at most one road or Node), snapping.</summary>
+/// <summary>What the editor is doing: active tool, selection (at most one road, Node, sign or car), snapping.</summary>
 public sealed class EditorState
 {
     public EditorTool Tool { get; private set; }
-    public int? SelectedRoad { get; private set; }
-    public int? SelectedNode { get; private set; }
+    public PickKind SelectedKind { get; private set; }
+    public int SelectedId { get; private set; }
     public bool SnapEnabled { get; set; } = true;
+
+    public int? SelectedRoad => Selected(PickKind.Road);
+    public int? SelectedNode => Selected(PickKind.Node);
+    public int? SelectedSign => Selected(PickKind.Sign);
+    public int? SelectedCar => Selected(PickKind.Car);
 
     public event Action? Changed;
 
-    public void SetTool(EditorTool tool) => Set(tool, null, null);
+    public void SetTool(EditorTool tool) => Set(tool, PickKind.None, 0);
 
-    public void SelectRoad(int roadId) => Set(Tool, roadId, null);
+    /// <summary>Road, Node, Sign or Car.</summary>
+    public void Select(PickKind kind, int id) => Set(Tool, kind, id);
 
-    public void SelectNode(int nodeId) => Set(Tool, null, nodeId);
+    public void ClearSelection() => Set(Tool, PickKind.None, 0);
 
-    public void ClearSelection() => Set(Tool, null, null);
-
-    /// <summary>Drops a selection whose road or Node no longer exists.</summary>
-    public void Prune(RoadNetwork network)
+    /// <summary>Drops a selection that no longer exists (deleted, or the car left the map).</summary>
+    public void Prune(Simulation simulation)
     {
-        if (SelectedRoad is int road && !network.Roads.ContainsKey(road) || SelectedNode is int node && !network.Nodes.ContainsKey(node))
+        RoadNetwork network = simulation.Network;
+        bool exists = SelectedKind switch
+        {
+            PickKind.Road => network.Roads.ContainsKey(SelectedId),
+            PickKind.Node => network.Nodes.ContainsKey(SelectedId),
+            PickKind.Sign => network.Signs.ContainsKey(SelectedId),
+            PickKind.Car => simulation.Cars.Any(c => c.Id == SelectedId),
+            _ => true,
+        };
+        if (!exists)
             ClearSelection();
     }
 
-    void Set(EditorTool tool, int? road, int? node)
+    int? Selected(PickKind kind) => SelectedKind == kind ? SelectedId : null;
+
+    void Set(EditorTool tool, PickKind kind, int id)
     {
-        if ((Tool, SelectedRoad, SelectedNode) == (tool, road, node))
+        if ((Tool, SelectedKind, SelectedId) == (tool, kind, id))
             return;
-        (Tool, SelectedRoad, SelectedNode) = (tool, road, node);
+        (Tool, SelectedKind, SelectedId) = (tool, kind, id);
         Changed?.Invoke();
     }
 }

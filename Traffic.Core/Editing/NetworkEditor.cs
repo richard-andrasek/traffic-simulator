@@ -118,6 +118,54 @@ public static class NetworkEditor
         }
     });
 
+    public static string? AddSign(RoadNetwork network, int roadId, float t, bool forward, float limit, out int signId)
+    {
+        int id = 0;
+        string? refusal = Apply(network, trial =>
+        {
+            GetRoad(trial, roadId);
+            CheckLimit(limit);
+            id = trial.SetSign(new SpeedSign(0, roadId, Math.Clamp(t, 0, 1), forward, limit)).Id;
+            return [];
+        });
+        signId = id;
+        return refusal;
+    }
+
+    public static string? SetSignLimit(RoadNetwork network, int signId, float limit) => Apply(network, trial =>
+    {
+        CheckLimit(limit);
+        trial.SetSign(GetSign(trial, signId) with { Limit = limit });
+        return [];
+    });
+
+    /// <summary>Makes the sign apply to the other direction of travel.</summary>
+    public static string? FlipSign(RoadNetwork network, int signId) => Apply(network, trial =>
+    {
+        SpeedSign sign = GetSign(trial, signId);
+        trial.SetSign(sign with { Forward = !sign.Forward });
+        return [];
+    });
+
+    public static string? DeleteSign(RoadNetwork network, int signId) => Apply(network, trial =>
+    {
+        GetSign(trial, signId);
+        trial.RemoveSign(signId);
+        return [];
+    });
+
+    /// <summary>Generator and sink rates (cars per minute) and default speed limit (m/s) of a road end.</summary>
+    public static string? SetRoadEnd(RoadNetwork network, int nodeId, RoadEnd end) => Apply(network, trial =>
+    {
+        Node node = GetNode(trial, nodeId);
+        if (trial.KindOf(nodeId) != NodeKind.RoadEnd)
+            throw new Refused("Only road ends have rates and a default limit");
+        if (end.Problem() is { } problem)
+            throw new Refused(problem);
+        node.End = end;
+        return [];
+    });
+
     /// <summary>
     /// For drawing: if a road from `from` to `target` would leave less than 20° from a road already there,
     /// swings target round `from` (same distance) to exactly 20° on the side it was on. Returns null if no
@@ -203,6 +251,7 @@ public static class NetworkEditor
         {
             return refused.Message;
         }
+        trial.NormalizeRoadEnds();
         network.ReplaceWith(trial);
         return null;
     }
@@ -274,9 +323,13 @@ public static class NetworkEditor
         Road road = net.Roads[roadId];
         var (first, second) = net.CurveOf(roadId).SplitAt(Math.Clamp(t, 0, 1));
         int node = net.AddNode(first.B).Id;
-        net.RemoveRoad(roadId);
+        var signs = net.RemoveRoad(roadId);
         int a = net.AddRoad(road.NodeA, node, first.CurvePoint, road.Type, road.Width).Id;
         int b = net.AddRoad(node, road.NodeB, second.CurvePoint, road.Type, road.Width).Id;
+        // Exact: t maps to t / s on the first half and (t − s) / (1 − s) on the second.
+        float s = Math.Clamp(t, 0, 1);
+        foreach (SpeedSign sign in signs)
+            net.SetSign(sign.T < s || s >= 1 ? sign with { RoadId = a, T = s > 0 ? sign.T / s : 0 } : sign with { RoadId = b, T = (sign.T - s) / (1 - s) });
         return (node, a, b);
     }
 
@@ -289,11 +342,23 @@ public static class NetworkEditor
         var path = Oriented(net, r1, far1).Concat(Oriented(net, r2, nodeId).Skip(1)).ToList();
         Vector2 middle = Polyline.Slice(path, 0, Polyline.Length(path) / 2)[^1].Point;
         Road keep = net.CurveOf(r1.Id).Length >= net.CurveOf(r2.Id).Length ? r1 : r2;
+        // Where each sign stood and which way its traffic was heading, to find its place on the merged road.
+        var signs = net.Signs.Values.Where(s => s.RoadId == roadId1 || s.RoadId == roadId2).Select(s =>
+        {
+            RoadCurve curve = net.CurveOf(s.RoadId);
+            return (Sign: s, Point: curve.PointAt(s.T), Heading: s.Forward ? curve.DirectionAt(s.T) : -curve.DirectionAt(s.T));
+        }).ToList();
 
         net.RemoveRoad(roadId1);
         net.RemoveRoad(roadId2);
         net.RemoveNode(nodeId);
-        net.AddRoad(far1, far2, middle, keep.Type, keep.Width);
+        Road merged = net.AddRoad(far1, far2, middle, keep.Type, keep.Width);
+        RoadCurve mergedCurve = net.CurveOf(merged.Id);
+        foreach (var (sign, point, heading) in signs)
+        {
+            float t = mergedCurve.Closest(point).T;
+            net.SetSign(sign with { RoadId = merged.Id, T = t, Forward = Vector2.Dot(mergedCurve.DirectionAt(t), heading) > 0 });
+        }
         return [far1, far2];
     }
 
@@ -351,6 +416,14 @@ public static class NetworkEditor
     }
 
     static float AngleDifference(float a, float b) => MathF.Abs(MathF.IEEERemainder(a - b, 2 * MathF.PI));
+
+    static void CheckLimit(float limit)
+    {
+        if (!SpeedLimits.IsValid(limit))
+            throw new Refused(SpeedLimits.Rule);
+    }
+
+    static SpeedSign GetSign(RoadNetwork net, int id) => net.Signs.TryGetValue(id, out SpeedSign? sign) ? sign : throw new Refused("That sign no longer exists");
 
     static Node GetNode(RoadNetwork net, int id) => net.Nodes.TryGetValue(id, out Node? node) ? node : throw new Refused("That Node no longer exists");
 

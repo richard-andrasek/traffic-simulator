@@ -2,7 +2,7 @@ using Godot;
 using Traffic.Core;
 using CoreVector = System.Numerics.Vector2;
 
-public enum PickKind { None, Node, Road, CurvePoint }
+public enum PickKind { None, Node, Road, CurvePoint, Sign, Car }
 
 public readonly record struct Pick(PickKind Kind, int Id = 0, float T = 0);
 
@@ -11,12 +11,15 @@ public static class Picker
 {
     const float NodePickRadiusPixels = 12;
     const float RoadPickSlackPixels = 4;
+    const float SignPickRadiusPixels = 10;
+    const float CarPickSlackPixels = 4;
+    const float SignOffsetFeet = 3; // from the pavement edge to the sign
     const float GridSnapFeet = 10;
     const float AngleSnapDegrees = 15;
     const float SamePointMeters = 0.05f; // a cursor this close to the start has no direction of its own
 
-    /// <summary>Priority: the selected road's Curve point, then Nodes, then roads.</summary>
-    public static Pick At(RoadNetwork network, int? selectedRoad, Vector2 world, float pixelsPerMeter)
+    /// <summary>Priority: the selected road's Curve point, then Nodes, signs, cars (when given), then roads.</summary>
+    public static Pick At(RoadNetwork network, int? selectedRoad, Vector2 world, float pixelsPerMeter, IReadOnlyList<Car>? cars = null)
     {
         CoreVector point = world.ToCore();
         float radius = NodePickRadiusPixels / pixelsPerMeter;
@@ -27,6 +30,19 @@ public static class Picker
         var node = network.Nodes.Values.MinBy(n => CoreVector.Distance(n.Position, point));
         if (node is not null && CoreVector.Distance(node.Position, point) < radius)
             return new(PickKind.Node, node.Id);
+
+        var sign = network.Signs.Values.MinBy(s => CoreVector.Distance(SignPosition(network, s), point));
+        if (sign is not null && CoreVector.Distance(SignPosition(network, sign), point) < SignPickRadiusPixels / pixelsPerMeter)
+            return new(PickKind.Sign, sign.Id);
+
+        float slack = CarPickSlackPixels / pixelsPerMeter;
+        foreach (Car car in cars ?? [])
+        {
+            // The point in the car's own frame: x forward from its front bumper, y to its right.
+            CoreVector local = CoreVector.Transform(point - car.Position, System.Numerics.Matrix3x2.CreateRotation(-car.Heading));
+            if (local.X >= -Car.Length - slack && local.X <= slack && MathF.Abs(local.Y) <= Car.Width / 2 + slack)
+                return new(PickKind.Car, car.Id);
+        }
 
         Pick best = new(PickKind.None);
         float bestDistance = float.MaxValue;
@@ -67,6 +83,24 @@ public static class Picker
         else if (snapEnabled)
             point = SnapToGrid(point);
         return (new RoadAnchor.Free(point), point.ToGodot());
+    }
+
+    /// <summary>Where a sign stands: beside the pavement, on the right of the traffic it applies to.</summary>
+    public static CoreVector SignPosition(RoadNetwork network, SpeedSign sign) =>
+        SignPosition(network, sign.RoadId, sign.T, sign.Forward);
+
+    public static CoreVector SignPosition(RoadNetwork network, int roadId, float t, bool forward)
+    {
+        RoadCurve curve = network.CurveOf(roadId);
+        float side = (network.Roads[roadId].Width / 2 + Units.FeetToMeters(SignOffsetFeet)) * (forward ? 1 : -1);
+        return curve.PointAt(t) + side * curve.RightNormal(t);
+    }
+
+    /// <summary>For placing a sign from a click on a road: right of the centerline (A → B) means the Forward direction.</summary>
+    public static bool ClickedForwardSide(RoadNetwork network, int roadId, float t, Vector2 world)
+    {
+        RoadCurve curve = network.CurveOf(roadId);
+        return CoreVector.Dot(world.ToCore() - curve.PointAt(t), curve.RightNormal(t)) >= 0;
     }
 
     public static CoreVector SnapToGrid(CoreVector point)

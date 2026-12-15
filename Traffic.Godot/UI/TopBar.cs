@@ -154,7 +154,7 @@ public partial class TopBar : PanelContainer
 
     void Replace(RoadNetwork network, string? file)
     {
-        main.Simulation.Network = network;
+        main.Simulation.Reset(network);
         (path, savedNetwork, savedVersion) = (file, network, network.Version);
         main.State.ClearSelection();
     }

@@ -27,7 +27,7 @@ public partial class SelectTool : Node2D
     bool Active => State.Tool == EditorTool.Select;
     float PixelsPerMeter => GetCanvasTransform().X.Length();
 
-    Pick PickUnderMouse() => Picker.At(Network, State.SelectedRoad, GetGlobalMousePosition(), PixelsPerMeter);
+    Pick PickUnderMouse() => Picker.At(Network, State.SelectedRoad, GetGlobalMousePosition(), PixelsPerMeter, main.Simulation.Cars);
 
     public override void _Process(double delta)
     {
@@ -47,7 +47,7 @@ public partial class SelectTool : Node2D
                 break;
             case InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: false }:
                 if (dragging == PickKind.Node && !moved)
-                    State.SelectNode(dragId);
+                    State.Select(PickKind.Node, dragId);
                 dragging = PickKind.None;
                 break;
             case InputEventMouseMotion motion when dragging != PickKind.None:
@@ -77,10 +77,10 @@ public partial class SelectTool : Node2D
                 switch (NetworkEditor.SnapOntoRoad(Network, pick.Id, pick.T))
                 {
                     case RoadAnchor.AtNode near:
-                        State.SelectNode(near.NodeId);
+                        State.Select(PickKind.Node, near.NodeId);
                         break;
                     case RoadAnchor.OnRoad at when NetworkEditor.SplitRoad(Network, at.RoadId, at.T, out int node) is null:
-                        State.SelectNode(node);
+                        State.Select(PickKind.Node, node);
                         break;
                 }
             return;
@@ -92,8 +92,8 @@ public partial class SelectTool : Node2D
                 var handle = pick.Kind == PickKind.Node ? Network.Nodes[pick.Id].Position : Network.Roads[pick.Id].CurvePoint;
                 grabOffset = handle.ToGodot() - GetGlobalMousePosition();
                 break;
-            case PickKind.Road:
-                State.SelectRoad(pick.Id);
+            case PickKind.Road or PickKind.Sign or PickKind.Car:
+                State.Select(pick.Kind, pick.Id);
                 break;
             default:
                 State.ClearSelection();
@@ -114,6 +114,10 @@ public partial class SelectTool : Node2D
     {
         if (State.SelectedRoad is int road)
             NetworkEditor.DeleteRoad(Network, road);
+        else if (State.SelectedSign is int sign)
+            NetworkEditor.DeleteSign(Network, sign);
+        else if (State.SelectedCar is int car)
+            main.Simulation.RemoveCar(car);
         else if (State.SelectedNode is int node && NetworkEditor.DeleteNode(Network, node) is not null)
             return;
         State.ClearSelection();
@@ -132,6 +136,9 @@ public partial class SelectTool : Node2D
             DrawHandle(Network.Nodes[selected.NodeB].Position.ToGodot(), NodeHandleColor);
             DrawHandle(selected.CurvePoint.ToGodot(), CurveHandleColor);
         }
+        foreach (int? sign in new[] { State.SelectedSign, hover.Kind == PickKind.Sign ? hover.Id : null })
+            if (sign is int id && Network.Signs.TryGetValue(id, out SpeedSign? s))
+                DrawCircle(Picker.SignPosition(Network, s).ToGodot(), RoadsView.SignSize, sign == State.SelectedSign ? SelectedColor : HoverColor);
         foreach (int? node in new[] { State.SelectedNode, hover.Kind == PickKind.Node ? hover.Id : null })
             if (node is int id && Network.Nodes.TryGetValue(id, out var n))
                 DrawHandle(n.Position.ToGodot(), NodeHandleColor);

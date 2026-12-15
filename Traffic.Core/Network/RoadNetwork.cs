@@ -8,11 +8,14 @@ public sealed class RoadNetwork
     readonly Dictionary<int, Node> nodes = [];
     readonly Dictionary<int, Road> roads = [];
     readonly Dictionary<int, List<int>> roadsAt = [];
+    readonly Dictionary<int, SpeedSign> signs = [];
     int nextNodeId = 1;
     int nextRoadId = 1;
+    int nextSignId = 1;
 
     public IReadOnlyDictionary<int, Node> Nodes => nodes;
     public IReadOnlyDictionary<int, Road> Roads => roads;
+    public IReadOnlyDictionary<int, SpeedSign> Signs => signs;
 
     /// <summary>Goes up by one on every edit. Views redraw and the File menu tracks unsaved changes with it.</summary>
     public long Version { get; private set; }
@@ -44,13 +47,15 @@ public sealed class RoadNetwork
 
     public RoadNetwork Clone()
     {
-        var copy = new RoadNetwork { nextNodeId = nextNodeId, nextRoadId = nextRoadId, Version = Version };
+        var copy = new RoadNetwork { nextNodeId = nextNodeId, nextRoadId = nextRoadId, nextSignId = nextSignId, Version = Version };
         foreach (Node node in nodes.Values)
-            copy.nodes.Add(node.Id, new Node(node.Id, node.Position, node.Elevation));
+            copy.nodes.Add(node.Id, new Node(node.Id, node.Position, node.Elevation) { End = node.End });
         foreach (Road road in roads.Values)
             copy.roads.Add(road.Id, new Road(road.Id, road.NodeA, road.NodeB, road.CurvePoint, road.Type, road.Width));
         foreach (var (nodeId, list) in roadsAt)
             copy.roadsAt.Add(nodeId, [.. list]);
+        foreach (SpeedSign sign in signs.Values)
+            copy.signs.Add(sign.Id, sign);
         return copy;
     }
 
@@ -60,11 +65,14 @@ public sealed class RoadNetwork
         nodes.Clear();
         roads.Clear();
         roadsAt.Clear();
+        signs.Clear();
         foreach (var (id, node) in edited.nodes) nodes.Add(id, node);
+        foreach (var (id, sign) in edited.signs) signs.Add(id, sign);
         foreach (var (id, road) in edited.roads) roads.Add(id, road);
         foreach (var (id, list) in edited.roadsAt) roadsAt.Add(id, list);
         nextNodeId = edited.nextNodeId;
         nextRoadId = edited.nextRoadId;
+        nextSignId = edited.nextSignId;
         Version++;
     }
 
@@ -91,12 +99,36 @@ public sealed class RoadNetwork
         return road;
     }
 
-    internal void RemoveRoad(int roadId)
+    /// <summary>Also removes the road's signs, and returns them so a split or merge can put them back.</summary>
+    internal List<SpeedSign> RemoveRoad(int roadId)
     {
         Road road = roads[roadId];
         roads.Remove(roadId);
         roadsAt[road.NodeA].Remove(roadId);
         roadsAt[road.NodeB].Remove(roadId);
+        var removed = signs.Values.Where(s => s.RoadId == roadId).ToList();
+        foreach (SpeedSign sign in removed)
+            signs.Remove(sign.Id);
+        return removed;
+    }
+
+    /// <summary>Adds or replaces a sign. Id 0 takes the next free one.</summary>
+    internal SpeedSign SetSign(SpeedSign sign)
+    {
+        if (sign.Id == 0)
+            sign = sign with { Id = nextSignId };
+        signs[sign.Id] = sign;
+        nextSignId = Math.Max(nextSignId, sign.Id + 1);
+        return sign;
+    }
+
+    internal void RemoveSign(int signId) => signs.Remove(signId);
+
+    /// <summary>Road ends get default values if they have none; joints and intersections lose theirs.</summary>
+    internal void NormalizeRoadEnds()
+    {
+        foreach (Node node in nodes.Values)
+            node.End = KindOf(node.Id) == NodeKind.RoadEnd ? node.End ?? RoadEnd.Default : null;
     }
 
     internal void RemoveNode(int nodeId)

@@ -19,6 +19,8 @@ public partial class Main : Node2D
         GetNode<RoadsView>("Roads").Init(this);
         GetNode<SelectTool>("SelectTool").Init(this);
         GetNode<DrawRoadTool>("DrawRoadTool").Init(this);
+        GetNode<SignTool>("SignTool").Init(this);
+        GetNode<CarsView>("Cars").Init(this);
         GetNode<LeftToolbar>("UI/Layout/Middle/LeftToolbar").Init(this);
         topBar = GetNode<TopBar>("UI/Layout/TopBar");
         topBar.Init(this);
@@ -33,10 +35,10 @@ public partial class Main : Node2D
     // _Process, not _PhysicsProcess: Core's clock decides how many fixed steps to run.
     public override void _Process(double delta)
     {
-        State.Prune(Simulation.Network);
+        State.Prune(Simulation);
         Simulation.Advance(delta);
         var time = TimeSpan.FromSeconds(Simulation.SimTimeSeconds);
-        status.Text = $"Time {(int)time.TotalHours:00}:{time:mm\\:ss}   Tick {Simulation.Tick}";
+        status.Text = $"Time {(int)time.TotalHours:00}:{time:mm\\:ss}   Tick {Simulation.Tick}   Cars {Simulation.Cars.Count}";
     }
 
     public override void _UnhandledInput(InputEvent @event)

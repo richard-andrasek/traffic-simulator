@@ -223,11 +223,11 @@ Every intersection is uncontrolled in this milestone (junction control comes in 
 
 **Going or waiting**: once a car is within its stopping distance plus 5 m of the stop line (at least 10 m), it checks every tick until it crosses the line. It **waits** at the line if any of these holds:
 - A car is **on** a conflicting connector (crossing or merging) right now. This applies whatever the priority: nobody drives into a car already in the intersection.
-- A car with **priority** over it is approaching: it will reach its stop line before this car can clear the intersection plus `CriticalGapSeconds = 2`. Clearing time assumes this car accelerates at `a` from its current speed over the distance to the stop line, the connector and its own length.
-- For `Equal` pairs, the other car is closer in time to the stop line (first come, first served; ties go to the lower car id).
+- **First come, first served**: the front car of a conflicting lane will get to its stop line first (stopped cars count from when they stopped, moving ones by distance ÷ speed). Priority only decides arrivals **within `SameTimeSeconds = 2`** of each other: then the car with priority goes first, and for `Equal` pairs the earlier one (ties go to the lower car id).
+- (A conflicting car that is itself waiting for room on its exit lane doesn't count: it can't go.)
 - There isn't room on the **exit lane** for the whole car past the connector ("don't block the box").
 
-**Breaking deadlocks**: four cars arriving at once all yield to their right and would wait forever. So a car ignores a priority car that is itself **stopped and waiting at its stop line** and has been waiting for less time than this one (`WaitingSince`). In any circle of waiting cars the longest waiter then goes first.
+**Breaking deadlocks**: four cars arriving at once all yield to their right and would wait forever. So once a car has waited more than `DeadlockAfterSeconds = 5`, it ignores a waiting car that has waited less time than it (`WaitingSince`, ties by car id). In any circle of waiting cars the longest waiter then goes first.
 
 Once a car crosses the stop line it's committed and doesn't check again.
 
@@ -363,18 +363,36 @@ Status label adds `Cars N`. File ▸ New and Open call `Simulation.Reset(network
 
 ---
 
-## 10. Assumptions to confirm
+## 10. Assumptions (all confirmed)
 
 1. ✅ **Confirmed: Every car and driver is the same** until milestone 5: 15 × 6 ft, IDM with `a` 1.5 m/s², `b` 2.0 m/s², time gap 1.5 s, minimum gap 7 ft, emergency braking 8 m/s². Desired speed is exactly the remembered limit.
 2. ✅ **Confirmed: Signs are never missed** in this milestone; the limit memory (carrying a limit through turns) works fully.
 3. ✅ **Confirmed: Routes use the shortest distance**, not travel time, and only change when the network is edited.
-4. ✅ **Confirmed: Uncontrolled intersection rules** as in section 5: left turns yield to the opposite direction, otherwise yield to the right; first come first served on ties; the longest waiter breaks a deadlock; nobody enters a connector a crossing car is on, or without room on the far side.
+4. ✅ **Confirmed: Uncontrolled intersection rules** as in section 5: left turns yield to the opposite direction, otherwise yield to the right; first come first served on ties (as built: first come first served wins, priority only within 2 s); the longest waiter breaks a deadlock; nobody enters a connector a crossing car is on, or without room on the far side.
 5. ✅ **Confirmed: Speeds through Nodes**: turns at a comfortable 0.25 g sideways (about 10 mph for a 90° turn), and every movement through an intersection (3+ roads) at most 15 mph. Joints (bends between two roads) only slow for the bend.
 6. ✅ **Confirmed: No U-turns** at Nodes, no turning around at dead ends. A car never picks its own road end as a destination. An arrival with nowhere reachable to go is discarded.
 7. ✅ **Confirmed: Edits while the simulation runs**: cars on a lane or connector whose shape changed are removed; everyone else re-routes. New/Open clear all cars. Cars aren't saved.
 8. ✅ **Confirmed: Spawning**: random arrivals around the generator rate; an arrival waits (counted as "Waiting") until there's room and then enters at its default limit, or slower if a car is close ahead. The **sink rate** is the most cars that can leave per minute, spread evenly (one every 60 / rate seconds).
 9. ✅ **Confirmed: Road end values** (generator rate, sink rate, default speed limit) exist **only on road ends**. Joints and intersections have none, so cars only pick up an expected speed where they're created and at speed limit signs. When a road end becomes a joint its values are dropped; if it becomes a road end again (say the second road is deleted) it starts from the defaults of 10/min, 20/min and 35 mph, which are constants until the Settings… dialog. The exact old values come back only with undo in milestone 10. Rates 0–60 per minute in steps of 0.1.
-10. **Signs**: placed by clicking a road; the side you click picks the direction; new signs are 35 mph. Sign Properties: limit, Flip direction, Delete. Map files move to format 2 and still read format 1.
-11. **A small read-only Car panel** now (speed, thinks/actual limit, doing, from/to, Remove car), so you can check the limit memory and junction behavior; milestone 5 turns it into the full Car Properties panel.
-12. **Cars drawn with `_Draw`**, not `MultiMeshInstance2D`, until a performance measurement asks for it.
-13. **No collisions at all** (accidents are milestone 9): cars on the same route are never placed closer than bumper to bumper, and conflicting connectors are never used at the same time.
+10. ✅ **Confirmed: Signs**: placed by clicking a road; the side you click picks the direction; new signs are 35 mph. Sign Properties: limit, Flip direction, Delete. Map files move to format 2 and still read format 1.
+11. ✅ **Confirmed: A small read-only Car panel** now (speed, thinks/actual limit, doing, from/to, Remove car), so you can check the limit memory and junction behavior; milestone 5 turns it into the full Car Properties panel.
+12. ✅ **Confirmed: Cars drawn with `_Draw`**, not `MultiMeshInstance2D`, until a performance measurement asks for it.
+13. ✅ **Confirmed: No collisions at all** (accidents are milestone 9): cars on the same route are never placed closer than bumper to bumper, and conflicting connectors are never used at the same time.
+
+---
+
+## 11. As built (2026-12-14)
+
+The code follows this plan, with these differences:
+
+- **Lane and connector geometry lives in a `Segment` base class** (`Lane` and `Connector` derive from it) with `Points`, `Length` and `At(distance)`. No `Polyline.At` / `Offset` were needed.
+- **`SetRoadEnd(network, nodeId, RoadEnd)`** takes the whole `RoadEnd` record; the panel changes one field with `end with { … }`. Speed limit ranges and the 5 mph step live in `SpeedLimits`, shared by signs and road ends.
+- **Only the first car in a lane decides at an intersection**; cars behind it just follow. When the first car decides to go it **reserves** its connector right away (not when it crosses the stop line), and holds it until its rear has left. Others treat a reserved connector as taken, so two cars can never decide to go into conflicting connectors in the same tick.
+- **IDM's free-road braking is capped at comfortable braking** (2 m/s²). Plain IDM brakes at up to 8 m/s² just after a car passes a much lower limit sign.
+- **Selection** is one value in `EditorState`: a `PickKind` (Road, Node, Sign, Car) plus an id, rather than separate `Selection` records.
+- **After placing a sign** the tool goes back to Select with the new sign selected, so Sign Properties opens at once. Click Speed limit again for the next sign.
+- The Car panel shows origin and destination as Node ids.
+- **First come, first served beats yield to the right** (changed 2026-12-15 at Richard's request): a car that clearly got there first goes, even if the other car has priority. Priority only settles arrivals within 2 s of each other. This replaced the `CriticalGapSeconds` gap check, under which a busy road on the right could hold a straight-going car forever.
+- **A car that can't go is ignored** (2026-12-15, Richard): a car doesn't wait for a conflicting car that is itself held because its exit lane is full. That car isn't moving, so there's nothing to yield to.
+- **Car heading** (2026-12-15, Richard): a car points from the spot on its path one car length back to its front bumper, so front and back both stay on the lane through a turn (within about 1 ft on a tight 90° turn, down from 11 ft).
+- **Capacity**: one busy uncontrolled + intersection passes about 15 cars a minute in total. Four road ends at the default 10 a minute (40 a minute) will queue; that's realistic for an uncontrolled junction and is what stop signs and lights (milestones 6 and 7) are for.
