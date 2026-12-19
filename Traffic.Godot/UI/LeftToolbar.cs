@@ -16,7 +16,10 @@ public partial class LeftToolbar : PanelContainer
     VBoxContainer oneWayOnly = null!, culDeSacOnly = null!, pocketSection = null!;
     Button selectButton = null!, signButton = null!, deleteNodeButton = null!;
     readonly List<Button> drawButtons = [];
-    Label laneWarning = null!, roadRefusal = null!, nodeKindLabel = null!, nodeRoadsLabel = null!, endCounters = null!, carInfo = null!, endNote = null!;
+    Label laneWarning = null!, roadRefusal = null!, nodeKindLabel = null!, nodeRoadsLabel = null!, endCounters = null!, endNote = null!;
+    Label carSpecs = null!, driverInfo = null!, carNow = null!;
+    CheckButton follow = null!;
+    readonly (Label Name, ProgressBar Bar, Label Value)[] traitRows = new (Label, ProgressBar, Label)[Personality.All.Length];
     OptionButton typeBox = null!;
     SpinBox widthBox = null!, lanesBox = null!, bulbBox = null!, pocketLengthBox = null!, generatorBox = null!, sinkBox = null!, defaultLimitBox = null!, signLimitBox = null!;
     readonly (HBoxContainer Row, Label Into, CheckBox Left, CheckBox Right)[] pocketRows = new (HBoxContainer, Label, CheckBox, CheckBox)[2];
@@ -127,8 +130,30 @@ public partial class LeftToolbar : PanelContainer
             State.ClearSelection();
         });
 
-        carProperties = Section(box, "Car");
-        carInfo = AddLabel(carProperties);
+        carProperties = new VBoxContainer();
+        box.AddChild(carProperties);
+        var top = new HBoxContainer();
+        carProperties.AddChild(top);
+        AddButton(top, "← Road types", State.ClearSelection);
+        follow = new CheckButton { Text = "Follow", FocusMode = FocusModeEnum.None };
+        follow.Toggled += on => State.Following = on;
+        top.AddChild(follow);
+        AddLabel(carProperties, "Car Properties");
+        AddLabel(carProperties, "CAR");
+        carSpecs = AddLabel(carProperties);
+        AddLabel(carProperties, "DRIVER");
+        var traits = new GridContainer { Columns = 3 };
+        carProperties.AddChild(traits);
+        foreach (Trait trait in Personality.All)
+        {
+            var bar = new ProgressBar { MaxValue = 100, ShowPercentage = false, CustomMinimumSize = new Vector2(80, 0), SizeFlagsVertical = SizeFlags.ShrinkCenter };
+            Label name = AddLabel(traits, DriverDialog.Names[(int)trait]);
+            traits.AddChild(bar);
+            traitRows[(int)trait] = (name, bar, AddLabel(traits));
+        }
+        driverInfo = AddLabel(carProperties);
+        AddLabel(carProperties, "NOW");
+        carNow = AddLabel(carProperties);
         AddButton(carProperties, "Remove car", () =>
         {
             main.Simulation.RemoveCar(State.SelectedCar!.Value);
@@ -155,9 +180,35 @@ public partial class LeftToolbar : PanelContainer
             endCounters.Text = $"Generated {stats.Generated}\nAbsorbed {stats.Absorbed}\nWaiting {stats.Waiting}";
         }
         if (carProperties.IsVisibleInTree() && main.Simulation.Cars.FirstOrDefault(c => c.Id == State.SelectedCar) is Car car)
-            carInfo.Text = $"Speed {Mph(car.Speed)} mph\nDoing: {car.Doing}\n"
-                + $"Thinks limit {Mph(car.RememberedLimit)} mph\n(actual {Mph(car.ActualLimit)} mph)\n"
-                + $"From: Node {car.Origin}\nTo: Node {car.Destination}";
+            ShowCar(car);
+    }
+
+    /// <summary>The Car, Driver and Now sections of PLAN section 5.3 (without ETA).</summary>
+    void ShowCar(Car car)
+    {
+        follow.SetPressedNoSignal(State.Following);
+        CarSpecs specs = car.Specs;
+        carSpecs.Text = $"Size  {Units.MetersToFeet(specs.Length):0} × {Units.MetersToFeet(specs.Width):0.#} ft\n"
+            + $"0–60 mph  {specs.ZeroToSixtySeconds:0.0} s\n60–0 mph  {Units.MetersToFeet(specs.StoppingDistanceFromSixty):0} ft\n"
+            + $"Top speed  {Mph(specs.TopSpeed)} mph";
+        foreach (Trait trait in Personality.All)
+        {
+            var (name, bar, value) = traitRows[(int)trait];
+            float score = car.Traits[trait];
+            bool impatient = trait == Trait.Aggression && car.EffectiveAggression > score + 0.5f;
+            bar.Value = score;
+            value.Text = impatient ? $"{score:0} → {car.EffectiveAggression:0}" : $"{score:0}";
+            value.TooltipText = impatient ? $"Impatient: aggression is {car.EffectiveAggression:0} right now" : "";
+            name.Modulate = bar.Modulate = value.Modulate = main.Simulation.Drivers[trait].Enabled ? Colors.White : new Color(1, 1, 1, 0.4f);
+        }
+        DriverParams p = car.Params;
+        driverInfo.Text = $"Reaction time  {p.ReactionTime:0.0} s\nFollowing gap  {p.TimeGap:0.0} s\n"
+            + $"Desired speed  {(p.SpeedFactor - 1) * 100:+0;-0;+0}% of limit\n"
+            + $"Accel / brake  {p.MaxAcceleration / specs.MaxAcceleration:0%} / {p.ComfortableBraking / specs.MaxBraking:0%} used";
+        string motion = car.Speed < 0.1f && car.Acceleration <= 0 ? "Stopped" : car.Acceleration > 0.2f ? "Accelerating" : car.Acceleration < -0.2f ? "Braking" : "Steady";
+        carNow.Text = $"Speed {Mph(car.Speed)} mph   {motion}\n"
+            + $"Thinks limit {Mph(car.RememberedLimit)} (actual {Mph(car.ActualLimit)})\nDoing: {car.Doing}\n"
+            + $"From: Node {car.Origin}   To: Node {car.Destination}";
     }
 
     static int Mph(float metersPerSecond) => Mathf.RoundToInt(Units.MetersPerSecondToMph(metersPerSecond));

@@ -10,6 +10,9 @@ public sealed class EditorState
     public int SelectedId { get; private set; }
     public bool SnapEnabled { get; set; } = true;
 
+    /// <summary>The camera follows the selected car; any new selection ends it.</summary>
+    public bool Following { get; set; }
+
     /// <summary>The road type DrawRoad draws; null draws a divided road (two one-way roads).</summary>
     public RoadType? DrawType { get; private set; } = RoadType.SingleLane;
 
@@ -58,7 +61,7 @@ public sealed class EditorState
     {
         if ((Tool, SelectedKind, SelectedId) == (tool, kind, id))
             return;
-        (Tool, SelectedKind, SelectedId) = (tool, kind, id);
+        (Tool, SelectedKind, SelectedId, Following) = (tool, kind, id, false);
         Changed?.Invoke();
     }
 }

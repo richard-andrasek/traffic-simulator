@@ -8,7 +8,7 @@ public class TrafficScenarioTests
     /// <summary>Bumper-to-bumper gaps between consecutive cars on each lane, as a check that nobody overlaps.</summary>
     static float SmallestGap(Simulation sim) =>
         sim.Cars.Where(c => c.Segment is Lane).GroupBy(c => c.Segment)
-            .SelectMany(g => g.OrderBy(c => c.Distance).Zip(g.OrderBy(c => c.Distance).Skip(1), (back, front) => front.Distance - Car.Length - back.Distance))
+            .SelectMany(g => g.OrderBy(c => c.Distance).Zip(g.OrderBy(c => c.Distance).Skip(1), (back, front) => front.Distance - front.Length - back.Distance))
             .DefaultIfEmpty(float.MaxValue).Min();
 
     [Fact]
@@ -106,11 +106,11 @@ public class TrafficScenarioTests
 
         float worst = 0;
         int turning = 0;
-        Run(Cross(), 300, sim =>
+        Run(Cross(), 300, drivers: TraitSettings.Off, eachTick: sim =>
         {
             foreach (Car car in sim.Cars.Where(c => c.Segment is Connector { Turn: not Turn.Straight }))
             {
-                var rear = car.Position - Car.Length * new System.Numerics.Vector2(MathF.Cos(car.Heading), MathF.Sin(car.Heading));
+                var rear = car.Position - car.Length * new System.Numerics.Vector2(MathF.Cos(car.Heading), MathF.Sin(car.Heading));
                 worst = MathF.Max(worst, car.Route.Take(car.RouteIndex + 1).TakeLast(2).Min(seg => ToPolyline(rear, seg.Points)));
                 turning++;
             }
@@ -166,6 +166,7 @@ public class TrafficScenarioTests
 
         var sim = new Simulation();
         sim.Reset(net);
+        sim.Drivers = TraitSettings.Off; // nobody misses the sign or speeds
         bool sawTurnedCar = false;
         for (int i = 0; i < 3000; i++)
         {

@@ -277,8 +277,9 @@ Each trait has a row in the Driver… dialog:
 ```
 
 - **Enable checkbox**: when off, the trait is 0 for every driver, so it has no effect at all. When on, each new car gets a **random score from 0 to 100** for that trait.
-- **Weight (0–100)**: sets where that random score tends to land. **[A: interpretation to confirm]** The weight is the average score across all drivers for the trait: weight 20 means most drivers score low, with a few high outliers; weight 80 means most score high. Weight 0 is the same as off; weight 100 makes everyone the worst case.
-- Scores are drawn from a bell-shaped distribution clamped to 0–100 around the weight, so every run has a realistic spread rather than identical drivers. **Open: the shape and spread of that distribution, in particular its standard deviation, still need to be discussed (section 11, item 14).**
+- **Weight (0–100)**: sets where that random score tends to land. **[A: interpretation to confirm]** The weight is the average score across all drivers for the trait: weight 20 means most drivers score low, with a few high outliers; weight 80 means most score high. Weight 0 is the same as off; weight 100 makes everyone the worst case. (Intoxication and unfamiliarity are the exception, below.)
+- Scores are drawn from a **Beta distribution** with mean = the weight and one global spread (±15 points at weight 50, narrowing near 0 and 100), so every run has a realistic spread rather than identical drivers and the average stays exactly the weight (confirmed, section 11 item 14; details in MILESTONE_5.md section 4.1).
+- **Intoxication** and **Unfamiliarity** are either-or: a driver is drunk or sober, unfamiliar with the area or not (GPS and local knowledge keep most at 0). Their weight is the **% of drivers who have the trait**. Those drivers score 100 × Beta(mean 0.70), mostly 55–85; everyone else scores 0.
 - Changes apply to **newly spawned cars**; a "re-roll all drivers" button applies them to cars already on the road.
 - Presets can be saved and loaded (e.g. "Sunday morning", "Rush hour", "Friday night").
 
@@ -301,7 +302,7 @@ Scores feed into concrete driving parameters rather than ad-hoc rules (↑ means
 | Yielding to others | inconsideration ↓ |
 
 #### Inexperience and speed
-Inexperience **lowers the top speed a driver is willing to drive**, and can take it **below the speed limit**. The reduction scales with the score: at 100 the driver tops out about **30% under** whatever speed their other traits would choose **[A: amount]** (e.g. 25 mph in a 35 zone); at 50 about 15% under; at 0 no change. It is applied after aggression and rule breaking, so an aggressive novice still drives slower than an aggressive expert.
+Inexperience **lowers the top speed a driver is willing to drive**, and can take it **below the speed limit**. The reduction scales with the score: at 100 the driver tops out about **15% under** whatever speed their other traits would choose (confirmed by Richard, 2026-12-17; e.g. 30 mph in a 35 zone); at 50 about 7.5% under; at 0 no change. It is applied after aggression and rule breaking, so an aggressive novice still drives slower than an aggressive expert.
 
 #### Inexperience mistakes
 Two random mistakes, each rolled **once per road a car enters** **[A: basis]**, with the chance scaled by the inexperience score (score 100 = the full rate, 50 = half, 0 = never):
@@ -326,7 +327,7 @@ Rolled with very low chances, scaled by the unfamiliarity score like the inexper
 
 | Mistake | Chance at score 100 | What happens |
 |---|---|---|
-| **Wrong turn** | 0.5% per intersection passed | Takes a different exit than its route; A\* re-routes from there. |
+| **Wrong turn** | 1% per intersection passed (Richard, 2026-12-17) | Takes a different exit than its route; A\* re-routes from there. |
 | **Turning around** | 0.1% per road entered | Decides it's going the wrong way and turns around at the next safe spot (a U-turn where allowed, a cul-de-sac, or a turn at the next intersection), then re-routes. |
 
 #### Indecision
@@ -455,6 +456,7 @@ Other ways to watch drivers:
 - **"Allow accidents" checkbox** in the **Settings…** dialog (section 8.4), off by default (confirmed). Accidents only come from driver errors, never random events.
 - **Off**: collisions are prevented; cars always brake in time, even impaired ones (they just drive badly).
 - **On**: collision detection uses car bounding boxes (oriented rectangles). A crash happens when two boxes overlap, which can only result from personality-driven errors (late reaction, running a red, misjudged gap, weaving).
+- **Weaving must be real**: up to milestone 5, weaving (up to 4 ft for a fully intoxicated driver) and inexperienced drivers' lane-line drift only change how the car is drawn. With accidents, the car's actual position must weave and drift too, so its bounding box can hit cars in the next lane (Richard, 2026-12-17).
 - **On crash**: cars stop, show a crash marker, block their lanes for a configurable time, then are cleared. Traffic behind reroutes or merges around it.
 - **Severity / frequency slider** to scale error likelihood for demo purposes.
 - **Accident log**: time, location, cars involved and their traits, and probable cause (e.g. "ran red light: rule breaking 88, intoxication 70"). Click an entry to jump the camera there.
@@ -542,7 +544,7 @@ Settings are saved with the map file, so each map keeps its own defaults **[A]**
    8. **Flashing modes**: flashing red (acts as all-way stop) and flashing yellow.
    9. **Edge cases and tests**: lights on roads of different widths and lane counts, editing roads while a light runs (the plan regenerates safely), deleting a light back to signs, and scenario tests checking no conflicting greens ever overlap.
 8. **Roundabouts and highways**: roundabout junction control on Nodes; tuning merges and high-speed driving on highways built from one-way roads.
-9. **Accidents**: Settings checkbox, collision detection, blockage, log.
+9. **Accidents**: Settings checkbox, collision detection, blockage, log; weaving and lane-line drift become real sideways movement, not just drawing (section 7).
 10. **Polish**: stats, color modes, sample maps, undo/redo, LOD, performance pass.
 
 Each milestone ends with something you can run and look at.
@@ -565,4 +567,4 @@ Each milestone ends with something you can run and look at.
 11. ✅ **Resolved: No crosswalks** in v1; decoration only if added later.
 12. ✅ **Confirmed: 3D view** is planned for later, not v1; v1 only reserves room for it (Godot-free core, elevation field, snapshot-based views).
 13. ✅ **Confirmed: Trait weight** means the average score across all drivers for that trait (section 5.1).
-14. ❓ **Open: Distribution of randomness** around each trait's weight. To discuss: the **standard deviation** (how far one standard deviation reaches, e.g. ±15 points means about 68% of drivers land within 15 of the weight), whether it is one global value or a per-trait spread setting in the Driver… dialog, how clamping at 0 and 100 is handled (it shifts the real average when the weight is near an edge), and whether some traits (e.g. intoxication) should be skewed, with most drivers at 0 and a few high outliers, rather than bell-shaped.
+14. ✅ **Confirmed (2026-12-17): Distribution of randomness**: a Beta distribution with mean = weight and one global spread (±15 points at weight 50), no clamping needed and no per-trait spread setting. For the either-or traits, intoxication and unfamiliarity, the weight is instead the % of drivers who have the trait (score 100 × Beta(mean 0.70), others 0). See section 5.1.

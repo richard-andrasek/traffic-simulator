@@ -18,9 +18,9 @@ public partial class CarsView : Node2D
     {
         Simulation simulation = main.Simulation;
         float alpha = (float)simulation.Clock.Alpha, pixelsPerMeter = GetCanvasTransform().X.Length();
-        float length = Mathf.Max(Car.Length, MinCarPixels / pixelsPerMeter), width = Mathf.Max(Car.Width, MinCarPixels / pixelsPerMeter);
         foreach (Car car in simulation.Cars)
         {
+            float length = Mathf.Max(car.Length, MinCarPixels / pixelsPerMeter), width = Mathf.Max(car.Width, MinCarPixels / pixelsPerMeter);
             Vector2 front = car.PreviousPosition.ToGodot().Lerp(car.Position.ToGodot(), alpha);
             DrawSetTransform(front, Mathf.LerpAngle(car.PreviousHeading, car.Heading, alpha));
             var body = new Rect2(-length, -width / 2, length, width);

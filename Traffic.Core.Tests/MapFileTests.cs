@@ -17,8 +17,8 @@ public class MapFileTests
         Assert.Null(NetworkEditor.SetRoadWidth(net, road, 9));
 
         var stream = new MemoryStream();
-        MapFile.Save(net, stream);
-        var loaded = MapFile.Load(new MemoryStream(stream.ToArray()));
+        MapFile.Save(net, TraitSettings.Default, stream);
+        var loaded = MapFile.Load(new MemoryStream(stream.ToArray())).Network;
 
         Assert.Equal(net.Nodes.Keys.Order(), loaded.Nodes.Keys.Order());
         foreach (Node n in net.Nodes.Values)
@@ -47,8 +47,8 @@ public class MapFileTests
         Assert.Null(NetworkEditor.SetBulbDiameter(net, roads[1], Units.FeetToMeters(100)));
 
         var stream = new MemoryStream();
-        MapFile.Save(net, stream);
-        var loaded = MapFile.Load(new MemoryStream(stream.ToArray()));
+        MapFile.Save(net, TraitSettings.Default, stream);
+        var loaded = MapFile.Load(new MemoryStream(stream.ToArray())).Network;
         foreach (Road r in net.Roads.Values)
         {
             Road l = loaded.Roads[r.Id];
@@ -57,7 +57,26 @@ public class MapFileTests
         }
     }
 
+    [Fact]
+    public void DriverSettingsRoundTrip()
+    {
+        var drivers = TraitSettings.Default.With(Trait.Aggression, new(false, 55)).With(Trait.Intoxication, new(true, 12.5f));
+        var stream = new MemoryStream();
+        MapFile.Save(new RoadNetwork(), drivers, stream);
+        var loaded = MapFile.Load(new MemoryStream(stream.ToArray())).Drivers;
+        Assert.All(Personality.All, t => Assert.Equal(drivers[t], loaded[t]));
+    }
+
+    [Fact]
+    public void OlderFilesGetTheDefaultDrivers()
+    {
+        var loaded = MapFile.Load(new MemoryStream(Encoding.UTF8.GetBytes("""{"format":3,"nodes":[],"roads":[]}"""))).Drivers;
+        Assert.All(Personality.All, t => Assert.Equal(TraitSettings.Default[t], loaded[t]));
+    }
+
     [Theory]
+    [InlineData("""{"format":4,"nodes":[],"roads":[],"drivers":[{"trait":"Grumpiness","enabled":true,"weight":10}]}""")]
+    [InlineData("""{"format":4,"nodes":[],"roads":[],"drivers":[{"trait":"Aggression","enabled":true,"weight":150}]}""")]
     [InlineData("""{"format":3,"nodes":[{"id":1,"x":0,"y":0,"elevation":0},{"id":2,"x":9,"y":0,"elevation":0}],"roads":[{"id":1,"a":1,"b":2,"curveX":4,"curveY":0,"type":"OneWay","width":18,"oneWayLanes":5}]}""")]
     [InlineData("""{"format":3,"nodes":[{"id":1,"x":0,"y":0,"elevation":0},{"id":2,"x":9,"y":0,"elevation":0}],"roads":[{"id":1,"a":1,"b":2,"curveX":4,"curveY":0,"type":"OneWay","width":7,"pocketsAtA":"Middle"}]}""")]
     [InlineData("""{"format":1,"nodes":[{"id":1,"x":0,"y":0,"elevation":0}],"roads":[{"id":1,"a":1,"b":2,"curveX":0,"curveY":0,"type":"SingleLane","width":7}]}""")]

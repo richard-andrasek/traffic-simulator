@@ -1,7 +1,7 @@
 using Godot;
 using Traffic.Core;
 
-/// <summary>File menu: New, Open, Save, Save As, with an unsaved-changes prompt. Also keeps the window title.</summary>
+/// <summary>File menu: New, Open, Save, Save As, with an unsaved-changes prompt; the Driver… button. Also keeps the window title.</summary>
 public partial class TopBar : PanelContainer
 {
     const string AppName = "Traffic Simulator";
@@ -12,6 +12,7 @@ public partial class TopBar : PanelContainer
     string? path;
     RoadNetwork savedNetwork = null!;
     long savedVersion;
+    TraitSettings savedDrivers = null!;
     FileDialog fileDialog = null!;
     AcceptDialog errorDialog = null!;
     ConfirmationDialog unsavedDialog = null!;
@@ -19,13 +20,14 @@ public partial class TopBar : PanelContainer
     Action? afterPrompt; // the action waiting on the unsaved-changes prompt
 
     RoadNetwork Network => main.Simulation.Network;
-    bool HasUnsavedChanges => Network != savedNetwork || Network.Version != savedVersion;
+    bool HasUnsavedChanges => Network != savedNetwork || Network.Version != savedVersion || main.Simulation.Drivers != savedDrivers;
 
     public void Init(Main main)
     {
         this.main = main;
         savedNetwork = Network;
         savedVersion = Network.Version;
+        savedDrivers = main.Simulation.Drivers;
 
         var menu = new MenuButton { Text = "File" };
         PopupMenu popup = menu.GetPopup();
@@ -36,6 +38,12 @@ public partial class TopBar : PanelContainer
         popup.IdPressed += id => OnMenu((MenuItem)id);
         var bar = new HBoxContainer();
         bar.AddChild(menu);
+        var drivers = new DriverDialog();
+        drivers.Init(main);
+        AddChild(drivers);
+        var driverButton = new Button { Text = "Driver…", Flat = true, FocusMode = FocusModeEnum.None };
+        driverButton.Pressed += drivers.Open;
+        bar.AddChild(driverButton);
         AddChild(bar);
 
         fileDialog = new FileDialog { Access = FileDialog.AccessEnum.Filesystem, UseNativeDialog = true, Filters = [$"*{Extension} ; Traffic maps"] };
@@ -78,7 +86,7 @@ public partial class TopBar : PanelContainer
         switch (item)
         {
             case MenuItem.New:
-                Guard(() => Replace(new RoadNetwork(), null));
+                Guard(() => Replace(new RoadNetwork(), TraitSettings.Default, null));
                 break;
             case MenuItem.Open:
                 Guard(() => ShowFileDialog(FileDialog.FileModeEnum.OpenFile, null));
@@ -127,7 +135,7 @@ public partial class TopBar : PanelContainer
         {
             string temporary = file + ".tmp";
             using (var stream = File.Create(temporary))
-                MapFile.Save(Network, stream);
+                MapFile.Save(Network, main.Simulation.Drivers, stream);
             File.Move(temporary, file, overwrite: true);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -135,7 +143,7 @@ public partial class TopBar : PanelContainer
             ShowError($"Couldn't save {file}:\n{e.Message}");
             return false;
         }
-        (path, savedNetwork, savedVersion) = (file, Network, Network.Version);
+        (path, savedNetwork, savedVersion, savedDrivers) = (file, Network, Network.Version, main.Simulation.Drivers);
         return true;
     }
 
@@ -144,7 +152,8 @@ public partial class TopBar : PanelContainer
         try
         {
             using var stream = File.OpenRead(file);
-            Replace(MapFile.Load(stream), file);
+            var (network, drivers) = MapFile.Load(stream);
+            Replace(network, drivers, file);
         }
         catch (Exception e) when (e is InvalidDataException or IOException or UnauthorizedAccessException)
         {
@@ -152,10 +161,11 @@ public partial class TopBar : PanelContainer
         }
     }
 
-    void Replace(RoadNetwork network, string? file)
+    void Replace(RoadNetwork network, TraitSettings drivers, string? file)
     {
         main.Simulation.Reset(network);
-        (path, savedNetwork, savedVersion) = (file, network, network.Version);
+        main.Simulation.Drivers = drivers;
+        (path, savedNetwork, savedVersion, savedDrivers) = (file, network, network.Version, drivers);
         main.State.ClearSelection();
     }
 

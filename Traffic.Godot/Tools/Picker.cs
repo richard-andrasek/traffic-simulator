@@ -40,7 +40,7 @@ public static class Picker
         {
             // The point in the car's own frame: x forward from its front bumper, y to its right.
             CoreVector local = CoreVector.Transform(point - car.Position, System.Numerics.Matrix3x2.CreateRotation(-car.Heading));
-            if (local.X >= -Car.Length - slack && local.X <= slack && MathF.Abs(local.Y) <= Car.Width / 2 + slack)
+            if (local.X >= -car.Length - slack && local.X <= slack && MathF.Abs(local.Y) <= car.Width / 2 + slack)
                 return new(PickKind.Car, car.Id);
         }
 

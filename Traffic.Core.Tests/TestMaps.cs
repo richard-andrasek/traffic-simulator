@@ -5,6 +5,10 @@ namespace Traffic.Core.Tests;
 
 static class TestMaps
 {
+    /// <summary>A driver scoring exactly the default weights, in a typical car.</summary>
+    public static readonly DriverParams AverageDriver = Personality.Params(
+        new Traits(Personality.All.Select(t => TraitSettings.Default[t].Weight)), CarSpecs.Typical, 0);
+
     public static RoadAnchor Free(float x, float y) => new RoadAnchor.Free(new Vector2(x, y));
 
     public static int NodeAt(RoadNetwork net, float x, float y) =>
@@ -30,10 +34,11 @@ static class TestMaps
     public static void SetEnd(RoadNetwork net, int node, float generator, float sink, float limitMph = 35) =>
         Assert.Null(NetworkEditor.SetRoadEnd(net, node, new RoadEnd(generator, sink, Units.MphToMetersPerSecond(limitMph))));
 
-    public static Simulation Run(RoadNetwork net, double seconds, Action<Simulation>? eachTick = null)
+    public static Simulation Run(RoadNetwork net, double seconds, Action<Simulation>? eachTick = null, TraitSettings? drivers = null)
     {
         var sim = new Simulation();
         sim.Reset(net);
+        sim.Drivers = drivers ?? TraitSettings.Default;
         for (int i = 0; i < seconds / SimulationClock.StepSeconds; i++)
         {
             sim.Step();

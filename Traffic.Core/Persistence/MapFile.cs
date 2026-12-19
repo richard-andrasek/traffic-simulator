@@ -4,12 +4,14 @@ using System.Text.Json.Serialization;
 
 namespace Traffic.Core;
 
-/// <summary>JSON save/load of a road network. All values in SI (meters, m/s). Reads formats 1 and 2 (milestones 2 and 3) too.</summary>
+/// <summary>JSON save/load of a road network and the map's Driver… settings. All values in SI (meters, m/s).
+/// Reads formats 1 to 3 (milestones 2 to 4) too, with the default driver settings.</summary>
 public static class MapFile
 {
-    const int Format = 3;
+    const int Format = 4;
 
-    sealed record MapDto(int Format, List<NodeDto> Nodes, List<RoadDto> Roads, List<SignDto>? Signs);
+    sealed record MapDto(int Format, List<NodeDto> Nodes, List<RoadDto> Roads, List<SignDto>? Signs, List<DriverDto>? Drivers);
+    sealed record DriverDto(Trait Trait, bool Enabled, float Weight);
     sealed record NodeDto(int Id, float X, float Y, float Elevation, RoadEnd? End);
     sealed record RoadDto(int Id, int A, int B, float CurveX, float CurveY, RoadType Type, float Width,
         int? OneWayLanes = null, float? BulbDiameter = null, Pockets? PocketsAtA = null, Pockets? PocketsAtB = null, float? PocketLength = null);
@@ -23,7 +25,7 @@ public static class MapFile
         Converters = { new JsonStringEnumConverter(allowIntegerValues: false) },
     };
 
-    public static void Save(RoadNetwork network, Stream stream) => JsonSerializer.Serialize(stream, new MapDto(
+    public static void Save(RoadNetwork network, TraitSettings drivers, Stream stream) => JsonSerializer.Serialize(stream, new MapDto(
         Format,
         [.. network.Nodes.Values.Select(n => new NodeDto(n.Id, n.Position.X, n.Position.Y, n.Elevation, n.End))],
         [.. network.Roads.Values.Select(r => new RoadDto(r.Id, r.NodeA, r.NodeB, r.CurvePoint.X, r.CurvePoint.Y, r.Type, r.Width,
@@ -33,11 +35,12 @@ public static class MapFile
             r.PocketsAtA == Pockets.None ? null : r.PocketsAtA,
             r.PocketsAtB == Pockets.None ? null : r.PocketsAtB,
             r.PocketsAtA != Pockets.None || r.PocketsAtB != Pockets.None ? r.PocketLength : null))],
-        [.. network.Signs.Values.Select(s => new SignDto(s.Id, s.RoadId, s.T, s.Forward, s.Limit))]),
+        [.. network.Signs.Values.Select(s => new SignDto(s.Id, s.RoadId, s.T, s.Forward, s.Limit))],
+        [.. Personality.All.Select(t => new DriverDto(t, drivers[t].Enabled, drivers[t].Weight))]),
         Options);
 
     /// <summary>Throws InvalidDataException with a readable message for anything malformed.</summary>
-    public static RoadNetwork Load(Stream stream)
+    public static (RoadNetwork Network, TraitSettings Drivers) Load(Stream stream)
     {
         MapDto? map;
         try
@@ -50,7 +53,7 @@ public static class MapFile
         }
         if (map is null || map.Nodes is null || map.Roads is null)
             throw new InvalidDataException("Not a valid map file: missing nodes or roads.");
-        if (map.Format is not (1 or 2 or Format))
+        if (map.Format is not (>= 1 and <= Format))
             throw new InvalidDataException($"Unsupported map format {map.Format} (this version reads formats 1 to {Format}).");
 
         var network = new RoadNetwork();
@@ -90,7 +93,14 @@ public static class MapFile
             network.SetSign(new SpeedSign(s.Id, s.Road, s.T, s.Forward, s.Limit));
         }
         network.Normalize();
-        return network;
+
+        TraitSettings drivers = TraitSettings.Default; // a trait missing from the file keeps its default
+        foreach (DriverDto d in map.Drivers ?? [])
+        {
+            Require(d is not null && Enum.IsDefined(d.Trait) && float.IsFinite(d.Weight) && d.Weight is >= 0 and <= 100, "a driver setting has a bad trait or weight");
+            drivers = drivers.With(d!.Trait, new(d.Enabled, d.Weight));
+        }
+        return (network, drivers);
     }
 
     static bool InFeet(float meters, float min, float max) =>

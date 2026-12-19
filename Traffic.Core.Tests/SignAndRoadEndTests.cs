@@ -81,8 +81,8 @@ public class SignAndRoadEndTests
         SetEnd(net, NodeAt(net, 0, 0), 3, 0, 55);
         Assert.Null(NetworkEditor.AddSign(net, net.Roads.Keys.Single(), 0.3f, false, Mph(25), out int sign));
         var stream = new MemoryStream();
-        MapFile.Save(net, stream);
-        var loaded = MapFile.Load(new MemoryStream(stream.ToArray()));
+        MapFile.Save(net, TraitSettings.Default, stream);
+        var loaded = MapFile.Load(new MemoryStream(stream.ToArray())).Network;
         Assert.Equal(net.Nodes[NodeAt(net, 0, 0)].End, loaded.Nodes[NodeAt(net, 0, 0)].End);
         Assert.Equal(net.Signs[sign], loaded.Signs[sign]);
     }
@@ -91,7 +91,7 @@ public class SignAndRoadEndTests
     public void FormatOneLoadsWithDefaults()
     {
         const string json = """{"format":1,"nodes":[{"id":1,"x":0,"y":0,"elevation":0},{"id":2,"x":30,"y":0,"elevation":0}],"roads":[{"id":1,"a":1,"b":2,"curveX":15,"curveY":0,"type":"SingleLane","width":7}]}""";
-        var net = MapFile.Load(new MemoryStream(Encoding.UTF8.GetBytes(json)));
+        var net = MapFile.Load(new MemoryStream(Encoding.UTF8.GetBytes(json))).Network;
         Assert.All(net.Nodes.Values, n => Assert.Equal(RoadEnd.Default, n.End));
         Assert.Empty(net.Signs);
     }

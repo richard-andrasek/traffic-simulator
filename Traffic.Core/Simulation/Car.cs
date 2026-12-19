@@ -2,15 +2,32 @@ using System.Numerics;
 
 namespace Traffic.Core;
 
-public enum CarActivity { Driving, Following, SlowingForTurn, SlowingForCurve, Yielding, WaitingForRoom, WaitingToExit, ChangingLane, WaitingToMerge }
+public enum CarActivity { Driving, Following, SlowingForTurn, SlowingForCurve, Yielding, WaitingForRoom, WaitingToExit, ChangingLane, WaitingToMerge, Hesitating }
 
-/// <summary>One car. Every car is the same size and drives with the same IDM values until personalities.</summary>
-public sealed class Car(int id, int origin, float limit, float hue)
+/// <summary>One car, with its own specs and driver.</summary>
+public sealed class Car(int id, int origin, float limit, float hue, CarSpecs specs, Traits traits)
 {
-    public const float Length = 15 * Units.MetersPerFoot;
-    public const float Width = 6 * Units.MetersPerFoot;
+    const int PerceptionTicks = 120; // 6 s: the longest reaction time plus a distraction blank
 
     public int Id { get; } = id;
+    public CarSpecs Specs { get; } = specs;
+    public float Length => Specs.Length;
+    public float Width => Specs.Width;
+
+    /// <summary>Rolled at spawn; replaced by Simulation.RerollDrivers.</summary>
+    public Traits Traits { get; internal set; } = traits;
+
+    /// <summary>This tick's driving parameters, from Traits, Specs and Frustration.</summary>
+    public DriverParams Params { get; internal set; } = Personality.Params(traits, specs, 0);
+
+    /// <summary>0–1: builds while stuck well under the desired speed (MILESTONE_5 section 4.6).</summary>
+    public float Frustration { get; internal set; }
+
+    public float EffectiveAggression => 100 * Personality.EffectiveAggression(Traits, Frustration);
+
+    /// <summary>Sideways weaving and lane-line drift (m, positive to the right); drawing only until accidents.</summary>
+    public float Wander { get; internal set; }
+
     public int Origin { get; } = origin;
     public int Destination { get; internal set; }
 
@@ -69,6 +86,47 @@ public sealed class Car(int id, int origin, float limit, float hue)
     internal float? LeaderGap { get; set; }
     internal float LeaderSpeed { get; set; }
 
+    /// <summary>0–2π: this car's own phase for speed swings and weaving.</summary>
+    internal float Phase { get; init; }
+    internal double BlankUntil { get; set; }
+    internal (int Side, double Since)? WantChange { get; set; }
+    internal double? ClearSince { get; set; }
+
+    /// <summary>The intersection connector this car has rolled its turn mistakes for; sudden braking starts this far
+    /// from the line (negative: none) and lasts until BrakeUntil.</summary>
+    internal Connector? Considered { get; set; }
+    internal float BrakeAt { get; set; } = -1;
+    internal double BrakeUntil { get; set; } = double.NegativeInfinity;
+
+    /// <summary>Lane-line drift: sideways amplitude (m) and when it started.</summary>
+    internal (float Amplitude, double Since)? Drift { get; set; }
+
+    // Perception: each tick's reading of the leader, kept for a reaction time (MILESTONE_5 section 4.5).
+    readonly (long Taken, float? Gap, float LeaderSpeed, float Speed)[] seen = new (long, float?, float, float)[PerceptionTicks];
+    long firstSeen = long.MaxValue;
+
+    /// <summary>Records this tick's reading; during a distraction blank (blank) the last reading is kept instead.</summary>
+    internal void See(long tick, bool blank)
+    {
+        if (blank && firstSeen <= tick - 1)
+            seen[tick % PerceptionTicks] = seen[(tick - 1) % PerceptionTicks];
+        else
+            seen[tick % PerceptionTicks] = (tick, LeaderGap, LeaderSpeed, Speed);
+        firstSeen = Math.Min(firstSeen, tick);
+    }
+
+    /// <summary>Forget older readings (after a lane change the driver has just looked at the new lane).</summary>
+    internal void ForgetPerception() => firstSeen = long.MaxValue;
+
+    /// <summary>The leader as seen `reaction` seconds ago, carried forward to now as if both cars kept their speeds.</summary>
+    internal (float? Gap, float Speed) Perceived(long tick, float reaction)
+    {
+        long at = Math.Max(tick - (long)MathF.Round(reaction / (float)SimulationClock.StepSeconds), firstSeen);
+        var (taken, gap, leaderSpeed, speed) = seen[at % PerceptionTicks];
+        float age = (tick - taken) * (float)SimulationClock.StepSeconds;
+        return gap is float g ? (MathF.Max(0, g + age * (leaderSpeed - speed)), leaderSpeed) : (null, 0);
+    }
+
     /// <summary>Front bumper on the path, pointing at the rear bumper's spot one car length back along it, so both
     /// ends stay on the lane through a turn. Before the start of the route the path is extended straight back.</summary>
     internal void UpdatePose()
@@ -81,6 +139,6 @@ public sealed class Car(int id, int origin, float limit, float hue)
         var (rear, direction) = Route[k].At(MathF.Max(back, 0));
         rear += direction * MathF.Min(back, 0);
         Heading = MathF.Atan2(Position.Y - rear.Y, Position.X - rear.X);
-        Position += LateralOffset * new Vector2(-MathF.Sin(Heading), MathF.Cos(Heading));
+        Position += (LateralOffset + Wander) * new Vector2(-MathF.Sin(Heading), MathF.Cos(Heading));
     }
 }

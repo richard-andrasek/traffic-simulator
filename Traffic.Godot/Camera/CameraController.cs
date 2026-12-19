@@ -18,6 +18,9 @@ public partial class CameraController : Camera2D
 
     public override void _Process(double delta)
     {
+        Main main = GetParent<Main>();
+        if (main.State.Following && main.Simulation.Cars.FirstOrDefault(c => c.Id == main.State.SelectedCar) is Car car)
+            Position = car.PreviousPosition.ToGodot().Lerp(car.Position.ToGodot(), (float)main.Simulation.Clock.Alpha);
         Vector2 direction = Input.GetVector("pan_left", "pan_right", "pan_up", "pan_down");
         Position += direction * KeyPanScreensPerSecond * ViewportWidth / Zoom.X * (float)delta;
     }
@@ -35,6 +38,7 @@ public partial class CameraController : Camera2D
                 break;
             case InputEventMouseMotion motion when (motion.ButtonMask & (MouseButtonMask.Middle | MouseButtonMask.Right)) != 0:
                 Position -= motion.Relative / Zoom.X;
+                GetParent<Main>().State.Following = false; // dragging the map ends Follow
                 break;
             default:
                 if (@event.IsActionPressed("zoom_in", allowEcho: true))
