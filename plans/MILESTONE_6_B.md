@@ -1,6 +1,6 @@
 # Milestone 6B: Revisit personality (placeholder)
 
-**Status: review written 2026-12-20; proposals in section "Proposed changes" for Richard to confirm.** Richard asked for this on 2026-12-19 to keep the context.
+**Status: built 2026-12-20 (see "As built" at the end); all proposals and options decided by Richard the same day.** Richard asked for this on 2026-12-19 to keep the context.
 
 ## Where it fits
 - After Milestone 6 (sign-only junction control), before Milestone 7 (traffic lights).
@@ -61,11 +61,11 @@ Each formula is tuned so a driver at the default Driver… weights behaves as to
 
 **P1. Speed through bends and turns.** Today every driver takes bends and turns at 0.25 g, and every car crosses an uncontrolled intersection at 15 mph at most (MILESTONE_5 section 8 listed this as left out). Proposed: a per-driver **corner factor** = 0.8 + 0.6·aggression + 0.3·rule breaking + 0.3·intoxication − 0.2·inexperience, kept between 0.6 and 1.6. The driver's cap for a bend, turn or uncontrolled crossing is today's cap × √(corner factor). The default driver gets 1.0 (no change); a timid novice takes bends about 20% slower, and a bold rule breaker about 25% faster (about 0.4 g, 19 mph through an uncontrolled crossing).
 
-**P2. Deadlock breaker wait.** Today a car waits 5 s before the deadlock breaker lets the boldest go. Proposed: **2 to 8 s** = 8 − 6·impatience − 4·aggression (with aggression raised by frustration), at least 2 s. The default driver gets 5 s.
+**P2. Deadlock breaker wait.** Today a car waits 5 s before the deadlock breaker lets the boldest go. Proposed: **1.5 to 8 s** = 8 − 6·impatience − 4·aggression (with aggression raised by frustration), at least 1.5 s (Richard, 2026-12-20). The default driver gets 5 s.
 
-**P3. Clearance margin at junctions.** Today a car drives past a car already in the junction only if that car will be clear 0.5 s before it arrives. Proposed: 0.5 + 0.6·inexperience + 0.3·indecision − 0.5·aggression − 0.3·inconsideration seconds, kept between 0.1 and 1.5 s. The default driver gets about 0.5 s. Bold drivers cut closer behind a crossing car; novices leave more room. (This is the rule behind the "Yielding" in the main-road case of 2026-12-20.)
+**P3. Clearance margin at junctions.** Today a car drives past a car already in the junction only if that car will be clear 0.5 s before it arrives. Proposed: 0.5 + 0.6·inexperience + 0.3·indecision − 0.5·aggression − 0.3·inconsideration seconds, kept between 0.1 and 1.25 s (Richard, 2026-12-20). The default driver gets about 0.5 s. Bold drivers cut closer behind a crossing car; novices leave more room. (This is the rule behind the "Yielding" in the main-road case of 2026-12-20.)
 
-**P4. Room needed to change lanes.** Today a lane change never leaves less than 1 m to the car ahead or behind. Proposed: 1.6 − 1.2·aggression − 0.8·inconsideration m, at least 0.3 m. The default driver gets 1.0 m; aggressive, inconsiderate drivers cut in tighter.
+**P4. Room needed to change lanes.** Today a lane change never leaves less than 1 m to the car ahead or behind. Proposed (revised with Richard, 2026-12-20): 1.35 + 0.6·inexperience + 0.4·indecision − 1.2·aggression − 0.8·inconsideration m, kept between 0.3 and 2.0 m. The default driver gets about 1.0 m; aggressive, inconsiderate drivers cut in tighter, nervous novices want up to 2 m.
 
 **P5. Braking forced on others by an urgent lane change.** Today a driver who must change lanes (to make its turn) may force the car behind to brake up to 2 m/s² harder than usual. Proposed: 2 × (0.4 + aggression + inconsideration) m/s², still capped by that car's maximum braking. The default driver gets 2.0.
 
@@ -77,11 +77,11 @@ Drivers without the trait are unchanged.
 
 ### Options for Richard to decide
 
-**O1. Barging (the item moved here from MILESTONE_6).** Proposed: frustrated rule breakers take right of way they don't have, by accepting smaller gaps at stop and yield signs: gap needed × (1 − 0.5·rule breaking·frustration). The main-road car then brakes for it, because of the existing "never drive into a car already in the junction" rule, so there are no crashes (those are milestone 9). A default driver who has been stuck for a minute accepts gaps about 12% smaller; a full rule breaker about 50% smaller. **Recommended: yes.**
+**O1. Barging (the item moved here from MILESTONE_6).** Proposed: frustrated rule breakers take right of way they don't have, by accepting smaller gaps at stop and yield signs: gap needed × (1 − 0.5·rule breaking·frustration). The main-road car then brakes for it, because of the existing "never drive into a car already in the junction" rule, so there are no crashes (those are milestone 9). A default driver who has been stuck for a minute accepts gaps about 12% smaller; a full rule breaker about 50% smaller. **Decided: yes** (Richard, 2026-12-20).
 
-**O2. Waving a side car out.** A polite main-road driver who is stopped or crawling in a queue at the junction lets one waiting side-road car go (chance = its existing let-in chance). This is realistic but adds a new rule. **Recommended: later**, not in 6B.
+**O2. Waving a side car out.** A polite main-road driver who is stopped or crawling in a queue at the junction lets one waiting side-road car go (chance = its existing let-in chance). This is realistic but adds a new rule. **Decided: yes, in 6B** (Richard, 2026-12-20).
 
-**O3. The expected bug of 2026-12-20** (yield and stop cars ignore a main-road car marked as waiting; see `Simulation.SoonestArrival`). A personality version would be: considerate drivers (inconsideration below 0.5) still count a waiting main-road car while it is moving faster than 5 mph. **Recommended: leave it as decided.**
+**O3. The expected bug of 2026-12-20** (yield and stop cars ignore a main-road car marked as waiting; see `Simulation.SoonestArrival`). A personality version would be: considerate drivers (inconsideration below 0.5) still count a waiting main-road car while it is moving faster than 5 mph. **Decided: leave it as decided** (Richard, 2026-12-20). Later the same day the bug itself was fixed (roundabout lock-up; see MILESTONE_6.md section 10), so this option is moot.
 
 ### Ideas for later (not proposed)
 
@@ -89,13 +89,36 @@ Drivers without the trait are unchanged.
 - Reaction time added to the decision distance (slow drivers deciding earlier).
 - Anything about traffic lights or the yellow decision (milestone 7) and crashes (milestone 9).
 
-### Assumptions to confirm
+### Decisions (Richard, 2026-12-20)
 
-1. P1 corner factor: the formula, the 0.6–1.6 range, and that it also lifts the 15 mph uncontrolled-crossing cap.
-2. P2 deadlock wait 2–8 s.
-3. P3 clearance margin 0.1–1.5 s.
-4. P4 lane-change room, at least 0.3 m.
-5. P5 urgent braking forced on others.
-6. P6 unfamiliarity: 10% slower at 100, later lane planning, +1 s hesitation at 100.
-7. O1 barging: yes; O2: later; O3: leave as is.
+1. P1 corner factor: yes, as written, including the 15 mph uncontrolled-crossing cap.
+2. P2 deadlock wait: yes, minimum 1.5 s (not 2 s), so 1.5–8 s.
+3. P3 clearance margin: yes, capped at 1.25 s (not 1.5 s), so 0.1–1.25 s.
+4. P4 lane-change room: yes, revised to add inexperience and indecision, 0.3–2.0 m.
+5. P5 urgent braking forced on others: yes, as written.
+6. P6 unfamiliarity: yes, as written.
+7. O1 barging: yes. O2 waving a side car out: yes, in 6B. O3: leave as is.
 8. All other constants stay fixed as listed above.
+
+---
+
+## As built (2026-12-20)
+
+Built as decided, with these differences. 169 Core tests pass (167 before), no build warnings; the game runs.
+
+**Where things live.** P1–P5 are five new per-driver values in `DriverParams` (`CornerSpeed`, `DeadlockWait`, `ClearMargin`, `ChangeGap`, `UrgentExtraBraking`), computed in `Personality.Params` next to the rest of the table. They replace the constants `DeadlockAfterSeconds`, `ClearMarginSeconds`, `MinChangeGap` (Simulation) and `UrgentExtraBraking` (Mobil). P6 changes `SpeedFactor`, `UrgencyDistance` and `Hesitation`. Barging is one factor in `Simulation.GapNeeded`; waving out is `Simulation.WavedOut` plus a hold at the top of `MustWait`.
+
+**Differences from the plan**
+- **P1** stores the square root of the corner factor (`CornerSpeed`), since it multiplies speed caps: every turn and bend cap (the 15 mph uncontrolled cap is one of them), and the speed a crossing car is expected to reach when working out when it will be clear of the junction.
+- **P6**: the extra hesitation applies where `Hesitation` is used (yield signs, uncontrolled junctions, after waiting). At a stop sign the stop pause is used instead, and unfamiliarity doesn't change it.
+- **Barging** applies at stop and yield signs only, not to left turns across oncoming traffic at uncontrolled junctions.
+- **Waving out needed three limits to avoid jams.** The first version (any slow main-road car, asked every 4 s) made the divided-road crossing test jam: a main-road car holding for a wave counted as "waiting", so by the expected bug the other side cars ignored it, and it starved for over 3 minutes. As built:
+  - the waving car must be the front car of its lane, within 10 m of the line, crawling (2 m/s, about 4.5 mph, or slower) and not yet committed;
+  - it waves only a side car that has waited at least **10 s**, and is asked **once per junction** (chance = its let-in chance);
+  - while it holds for the side car it shows "Waving out" and does **not** count as waiting, so the other side cars still see it; the wave lapses after 6 s if the side car hasn't gone.
+  These are named constants in Simulation (`WaveSpeed`, `WaveDistance`, `WaveSeconds`, `WaveAfterSeconds`). New `CarActivity.WavingOut`, shown as "Waving out" in Car Properties.
+
+**Tests**
+- New: `TheDefaultDriverKeepsTheOldFixedValues` (default driver gets about 1.0 / 5 s / 0.5 s / 1.0 m / 2.0; end values at 100), `AQueuedMainRoadCarWavesAWaitingSideCarOut` (considerate drivers wave, inconsiderate ones never do, no clashes).
+- Changed: the end-value test (unfamiliarity lowers the worst driver's speed by 10% more); the bend test compares each car with its own cap; the two-way stop test allows up to 2 main-road cars to wait in 10 minutes, since a side driver who turns slowly now and then makes one wait for it (with traits off, every driver is a calm one with corner factor 0.8).
+- Barging has no test of its own (one factor in the gap formula).

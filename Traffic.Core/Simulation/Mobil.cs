@@ -6,7 +6,6 @@ namespace Traffic.Core;
 /// </summary>
 public static class Mobil
 {
-    public const float UrgentExtraBraking = 2f;   // m/s² more the new follower may have to brake at urgency 1
     public const float StrategicBias = 3f;        // m/s² per unit of urgency: more than any normal gain
     public const float LaneChangeSeconds = 3;     // sideways movement, drawing only
 
@@ -17,7 +16,7 @@ public static class Mobil
     public static bool ShouldChange(DriverParams p, (float Now, float After) own, (float Now, float After) newFollower, (float Now, float After) oldFollower,
         float urgencyNow, float urgencyAfter, bool toRight)
     {
-        if (newFollower.After < -MathF.Min(p.SafeBraking + UrgentExtraBraking * urgencyNow, p.MaxBraking))
+        if (newFollower.After < -MathF.Min(p.SafeBraking + p.UrgentExtraBraking * urgencyNow, p.MaxBraking))
             return false;
         float gain = own.After - own.Now;
         if (toRight && gain > 0)

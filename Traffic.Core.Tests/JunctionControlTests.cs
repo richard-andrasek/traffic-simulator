@@ -90,20 +90,43 @@ public class JunctionControlTests
         int west = NodeAt(net, -200, 0), east = NodeAt(net, 200, 0);
         bool Main(Car c) => c.Origin == west || c.Origin == east;
         var (approaching, lowestMain) = (new Dictionary<int, float>(), new Dictionary<int, float>());
-        bool clash = false, waited = false, mainWaited = false;
+        bool clash = false, waited = false;
+        var mainWaited = new HashSet<int>();
         var sim = Run(net, 600, s =>
         {
             LowestSpeedNearLine(s, approaching, lowestMain, Main, near: 60);
-            mainWaited |= s.Cars.Any(c => Main(c) && c.WaitingSince is not null);
+            mainWaited.UnionWith(s.Cars.Where(c => Main(c) && c.WaitingSince is not null).Select(c => c.Id));
             clash |= Clash(s, c => !Main(c));
             waited |= s.Cars.Any(c => c.Doing == CarActivity.WaitingForGap);
         }, TraitSettings.Off);
         Assert.False(clash);
         Assert.True(waited);
-        Assert.False(mainWaited);
+        // A side driver who turns slowly (corner speed, MILESTONE_6_B) now and then makes a main-road car wait for it.
+        Assert.True(mainWaited.Count <= 2, $"{mainWaited.Count} main-road cars waited");
         Assert.True(lowestMain.Count > 120);
         Assert.All(lowestMain.Values, v => Assert.True(v > Units.MphToMetersPerSecond(15), $"a main-road car slowed to {Units.MetersPerSecondToMph(v)} mph"));
         Assert.True(sim.StatsAt(west).Absorbed + sim.StatsAt(east).Absorbed > lowestMain.Count + 12, $"{sim.StatsAt(west).Absorbed + sim.StatsAt(east).Absorbed - lowestMain.Count} side-road cars got through");
+    }
+
+    [Fact]
+    public void AQueuedMainRoadCarWavesAWaitingSideCarOut()
+    {
+        // The main road backs up through the junction (its exit takes 5 cars/min); side cars wait at a stop sign.
+        var net = Junction((12, 0), (0, 5), (4, 0), (0, 60), northSign: JunctionSign.Stop);
+        int Waves(TraitSettings drivers)
+        {
+            var waved = new HashSet<int>();
+            bool clash = false;
+            Run(net, 400, s =>
+            {
+                waved.UnionWith(s.Cars.Where(c => c.Doing == CarActivity.WavingOut).Select(c => c.Id));
+                clash |= Clash(s);
+            }, drivers);
+            Assert.False(clash);
+            return waved.Count;
+        }
+        Assert.True(Waves(TraitSettings.Off) > 0);                       // considerate drivers wave
+        Assert.Equal(0, Waves(Only(Trait.Inconsideration, 100)));          // inconsiderate ones never do
     }
 
     [Fact]
@@ -324,5 +347,41 @@ public class JunctionControlTests
         });
         Assert.True(crossed.Count >= 50, $"{crossed.Count} crossed");
         Assert.True(longestStop < 60, $"a car on the two-lane road stood still for {longestStop:0} s");
+    }
+    [Fact]
+    public void RoundaboutQueuesAtYieldSignsDoNotLockTheRing()
+    {
+        // Like Richard's manual roundabout: a ring of four 2-lane one-way roads, a yield sign on each arm. A rude car
+        // forcing its way in made the ring car stop; the whole yield queue then poured in behind it and locked the ring.
+        var net = new RoadNetwork();
+        Vector2[] ring = [new(0, -30), new(-30, 0), new(0, 30), new(30, 0)]; // counterclockwise on screen (y down)
+        int[] at = new int[4];
+        for (int i = 0; i < 4; i++)
+        {
+            Assert.Null(NetworkEditor.AddRoad(net, i == 0 ? Free(ring[0].X, ring[0].Y) : new RoadAnchor.AtNode(at[i]),
+                i == 3 ? new RoadAnchor.AtNode(at[0]) : Free(ring[i + 1].X, ring[i + 1].Y), out int end, RoadType.OneWay));
+            if (i == 0)
+                at[0] = NodeAt(net, ring[0].X, ring[0].Y);
+            if (i < 3)
+                at[i + 1] = end;
+            Assert.Null(NetworkEditor.MoveCurvePoint(net, net.Roads.Keys.Max(), (ring[i] + ring[(i + 1) % 4]) * 0.7f));
+        }
+        for (int i = 0; i < 4; i++)
+        {
+            Assert.Null(NetworkEditor.AddRoad(net, Free(ring[i].X * 5, ring[i].Y * 5), new RoadAnchor.AtNode(at[i]), out _, RoadType.TwoLane));
+            Assert.Null(NetworkEditor.SetJunctionSign(net, net.Roads.Keys.Max(), at[i], JunctionSign.Yield));
+            SetEnd(net, NodeAt(net, ring[i].X * 5, ring[i].Y * 5), 15, 20);
+        }
+        var (stoppedSince, ringIds) = (new Dictionary<int, double>(), net.Roads.Values.Where(r => r.Type == RoadType.OneWay).Select(r => r.Id).ToHashSet());
+        double longestStop = 0;
+        Run(net, 600, s =>
+        {
+            foreach (Car car in s.Cars.Where(c => c.Segment is Lane l && ringIds.Contains(l.Link.RoadId)))
+                if (car.Speed > 0.1f)
+                    stoppedSince.Remove(car.Id);
+                else
+                    longestStop = Math.Max(longestStop, s.SimTimeSeconds - (stoppedSince.TryAdd(car.Id, s.SimTimeSeconds) ? s.SimTimeSeconds : stoppedSince[car.Id]));
+        });
+        Assert.True(longestStop < 60, $"a car in the ring stood still for {longestStop:0} s");
     }
 }

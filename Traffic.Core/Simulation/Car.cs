@@ -3,7 +3,7 @@ using System.Numerics;
 namespace Traffic.Core;
 
 public enum CarActivity { Driving, Following, SlowingForTurn, SlowingForCurve, Yielding, WaitingForRoom, WaitingToExit, ChangingLane, WaitingToMerge, Hesitating,
-                          StoppingAtSign, WaitingForGap }
+                          StoppingAtSign, WaitingForGap, WavingOut }
 
 /// <summary>One car, with its own specs and driver.</summary>
 public sealed class Car(int id, int origin, float limit, float hue, CarSpecs specs, Traits traits)
@@ -82,6 +82,11 @@ public sealed class Car(int id, int origin, float limit, float hue, CarSpecs spe
     /// <summary>Zipper: a car waiting to merge into this car's lane, which this car holds back for.</summary>
     internal Car? LetIn { get; set; }
     internal double LastLetIn { get; set; } = double.NegativeInfinity;
+
+    /// <summary>Waving out: a waiting side-road car this car holds back at its line for (MILESTONE_6_B).</summary>
+    internal Car? WavingOut { get; set; }
+    internal double WaveSince { get; set; }
+    internal bool WaveRolled { get; set; } // asked once per junction
 
     /// <summary>This tick's leader, as found before anyone moved.</summary>
     internal float? LeaderGap { get; set; }

@@ -177,7 +177,7 @@ public class LaneScenarioTests
                 {
                     slowed |= car.Doing == CarActivity.SlowingForCurve;
                     foreach (var (at, cap) in lane.CurveCaps.Where(c => MathF.Abs(c.Distance - car.Distance) < 2))
-                        worst = MathF.Max(worst, car.Speed - cap);
+                        worst = MathF.Max(worst, car.Speed - cap * car.Params.CornerSpeed); // each driver's own cap (MILESTONE_6_B)
                 }
         });
         Assert.True(slowed);

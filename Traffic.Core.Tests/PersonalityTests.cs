@@ -62,7 +62,7 @@ public class PersonalityTests
         Assert.Equal((1f, 1.8f, 2.5f, 0.7f, 0.5f, 2f), (best.SpeedFactor, best.TimeGap, best.MinGap, best.ReactionTime, best.Politeness, best.SameTimeSeconds));
         Assert.Equal((0, 0, 0), (best.MissSignChance, best.PassRightShare, best.Weave));
         Assert.Equal(1, best.LetInChance);
-        Assert.Equal(1.4f * 0.85f, worst.SpeedFactor, 4);
+        Assert.Equal(1.4f * 0.85f * 0.9f, worst.SpeedFactor, 4);
         Assert.Equal((0.6f, 1f, 0f), (worst.TimeGap, worst.MinGap, worst.SameTimeSeconds));
         Assert.Equal(3.3f, worst.ReactionTime, 4);
         Assert.Equal(0.7f, worst.MissSignChance, 4);
@@ -70,6 +70,20 @@ public class PersonalityTests
         Assert.Equal(Units.FeetToMeters(4), worst.Weave, 4);
         Assert.Equal(car.MaxAcceleration * 0.85f, worst.MaxAcceleration, 4);
         Assert.Equal(5, worst.SafeBraking, 4); // 3.5 + 3 + 1 − 1.5 − 1
+    }
+
+    [Fact]
+    public void TheDefaultDriverKeepsTheOldFixedValues()
+    {
+        // MILESTONE_6_B: a driver at the default weights (sober, familiar) drives as everyone did before.
+        var p = Personality.Params(new Traits(Personality.All.Select(t => Personality.EitherOr.Contains(t) ? 0 : TraitSettings.Default[t].Weight)), CarSpecs.Typical, 0);
+        Assert.Equal(1, p.CornerSpeed, 0.02f);
+        Assert.Equal(5, p.DeadlockWait, 0.3f);
+        Assert.Equal(0.5f, p.ClearMargin, 0.05f);
+        Assert.Equal(1, p.ChangeGap, 0.05f);
+        Assert.Equal(2, p.UrgentExtraBraking, 0.05f);
+        DriverParams worst = Personality.Params(AllAt(100), CarSpecs.Typical, 0);
+        Assert.Equal((MathF.Sqrt(1.6f), 1.5f, 4.8f), (worst.CornerSpeed, worst.DeadlockWait, worst.UrgentExtraBraking));
     }
 
     [Fact]

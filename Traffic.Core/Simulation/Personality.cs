@@ -47,13 +47,15 @@ public sealed class TraitSettings
     public static readonly TraitSettings Off = new(Personality.All.Select(_ => new TraitSetting(false, 0)));
 }
 
-/// <summary>One driver's numbers for this tick (MILESTONE_5 section 4.4). SI units, times in seconds.</summary>
+/// <summary>One driver's numbers for this tick (MILESTONE_5 section 4.4). SI units, times in seconds; CornerSpeed
+/// multiplies every turn, bend and uncontrolled-crossing speed cap.</summary>
 public sealed record DriverParams(
     float SpeedFactor, float SpeedSwing, float TimeGap, float MinGap, float MaxAcceleration, float ComfortableBraking, float MaxBraking,
     float Politeness, float Threshold, float KeepRightBias, float PassRightShare, float SafeBraking, float UrgencyDistance,
     float SecondsBetweenChanges, float LaneChangeHold,
     float ReactionTime, float MissSignChance, float SameTimeSeconds, float Hesitation, float LetInChance, float Weave,
-    float GapFactor, float GapError, float StopSpeed, float StopPause);
+    float GapFactor, float GapError, float StopSpeed, float StopPause,
+    float CornerSpeed, float DeadlockWait, float ClearMargin, float ChangeGap, float UrgentExtraBraking);
 
 /// <summary>Drawing scores from the Driver… settings, and turning scores into driving parameters.</summary>
 public static class Personality
@@ -111,18 +113,18 @@ public static class Personality
     public static float EffectiveAggression(Traits traits, float frustration) =>
         MathF.Min(1, traits[Trait.Aggression] / 100 + 0.5f * traits[Trait.Impatience] / 100 * frustration);
 
-    /// <summary>The tables of MILESTONE_5 section 4.4 and MILESTONE_6 section 4.6. Every value is a straight line in
-    /// the scores (read as 0–1).</summary>
+    /// <summary>The tables of MILESTONE_5 section 4.4, MILESTONE_6 section 4.6 and MILESTONE_6_B. Every value is a
+    /// straight line in the scores (read as 0–1), kept within limits.</summary>
     public static DriverParams Params(Traits traits, CarSpecs car, float frustration)
     {
         float aggression = EffectiveAggression(traits, frustration);
         float inconsideration = traits[Trait.Inconsideration] / 100, rules = traits[Trait.RuleBreaking] / 100,
             distraction = traits[Trait.Distraction] / 100, intoxication = traits[Trait.Intoxication] / 100,
             inexperience = traits[Trait.Inexperience] / 100, indecision = traits[Trait.Indecision] / 100,
-            slow = traits[Trait.SlowReaction] / 100;
+            slow = traits[Trait.SlowReaction] / 100, unfamiliar = traits[Trait.Unfamiliarity] / 100;
         float reaction = 0.7f + 1.3f * slow + 0.5f * distraction + 0.8f * intoxication;
         return new DriverParams(
-            SpeedFactor: (1 + 0.15f * aggression + 0.25f * rules) * (1 - 0.15f * inexperience),
+            SpeedFactor: (1 + 0.15f * aggression + 0.25f * rules) * (1 - 0.15f * inexperience) * (1 - 0.1f * unfamiliar),
             SpeedSwing: 0.15f * intoxication,
             TimeGap: MathF.Max(0.6f, 1.8f - 0.9f * aggression - 0.3f * inconsideration),
             MinGap: 2.5f - 1.5f * aggression,
@@ -134,19 +136,25 @@ public static class Personality
             KeepRightBias: 0.4f - 0.2f * aggression - 0.2f * rules,
             PassRightShare: MathF.Max(0, 2 * (rules - 0.5f)),
             SafeBraking: Math.Clamp(3.5f + 3 * aggression + intoxication - 1.5f * inexperience - slow, 1, car.MaxBraking),
-            UrgencyDistance: MathF.Max(100, 300 * (1 + 0.5f * inexperience - 0.5f * aggression - 0.4f * distraction - 0.3f * indecision)),
+            UrgencyDistance: MathF.Max(100, 300 * (1 + 0.5f * inexperience - 0.5f * aggression - 0.4f * distraction - 0.3f * indecision) * (1 - 0.3f * unfamiliar)),
             SecondsBetweenChanges: 5 - 3 * aggression,
             LaneChangeHold: reaction + 1.5f * indecision,
             ReactionTime: reaction,
             MissSignChance: 0.4f * distraction + 0.3f * intoxication,
             SameTimeSeconds: 2 * (1 - inconsideration),
-            Hesitation: reaction + 2 * indecision,
+            Hesitation: reaction + 2 * indecision + unfamiliar,
             LetInChance: (1 - inconsideration) * (1 - 0.5f * aggression),
             Weave: Units.FeetToMeters(MathF.Min(4, 4 * intoxication + 0.8f * distraction + 0.4f * slow)),
             GapFactor: MathF.Max(0.6f, 1 - 0.4f * aggression + 0.3f * inexperience + 0.2f * slow),
             GapError: 0.4f * intoxication,
             StopSpeed: Units.MphToMetersPerSecond(MathF.Min(12, 0.5f + 3 * aggression + 3 * intoxication + 20 * MathF.Max(0, rules - 0.5f))),
-            StopPause: MathF.Max(0.3f, reaction + 2 * indecision + inexperience - 0.5f * aggression));
+            StopPause: MathF.Max(0.3f, reaction + 2 * indecision + inexperience - 0.5f * aggression),
+            // MILESTONE_6_B (Richard, 2026-12-20): the default driver gets today's fixed values.
+            CornerSpeed: MathF.Sqrt(Math.Clamp(0.8f + 0.6f * aggression + 0.3f * rules + 0.3f * intoxication - 0.2f * inexperience, 0.6f, 1.6f)),
+            DeadlockWait: MathF.Max(1.5f, 8 - 6 * traits[Trait.Impatience] / 100 - 4 * aggression),
+            ClearMargin: Math.Clamp(0.5f + 0.6f * inexperience + 0.3f * indecision - 0.5f * aggression - 0.3f * inconsideration, 0.1f, 1.25f),
+            ChangeGap: Math.Clamp(1.35f + 0.6f * inexperience + 0.4f * indecision - 1.2f * aggression - 0.8f * inconsideration, 0.3f, 2),
+            UrgentExtraBraking: 2 * (0.4f + aggression + inconsideration));
     }
 
     public const float HighWordAt = 60, LowWordAt = 10; // MILESTONE_6_A: scores in between get no word (Richard, 2026-12-20)

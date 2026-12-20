@@ -7,7 +7,6 @@ public sealed class Simulation
 {
     public const int Seed = 1;
     const float LookAhead = 200;            // meters a driver looks ahead for leaders and turns
-    const float DeadlockAfterSeconds = 5;   // a car waiting this long goes if it is the boldest of those it yields to
     const float StopLineMargin = 0.5f;      // meters; cars waiting at a line stop this far short of it
     const float DecisionMargin = 5;         // meters beyond stopping distance where a car starts checking a junction
     const float MinDecisionDistance = 10;   // meters
@@ -15,9 +14,11 @@ public sealed class Simulation
     const float SpawnSpacing = 1;           // meters beyond the minimum gap a new car needs behind the last one
     const int MaxWaiting = 100;             // a generator's queue of cars not yet on the map stops growing here
     const float NoChangeNearEndSeconds = 2; // no lane changes this close (in time) to the end of a lane
-    const float MinChangeGap = 1;           // meters; a lane change never leaves less than this to either neighbor
     const float LetInSeconds = 4;           // zipper: a car lets in at most one merger this often
     const float MergeWaitSpeed = 3;         // m/s; below this near the end of its lane, a merger asks to be let in
+    const float WaveSpeed = 2, WaveDistance = 10; // m/s, m: a main-road car crawling this slowly, this near its line, may wave a side car out
+    const float WaveSeconds = 6;            // a wave lapses if the side car hasn't gone by then
+    const float WaveAfterSeconds = 10;      // only a side car that has waited this long gets waved out
     const float FrustrationBuildSeconds = 60, FrustrationDrainSeconds = 30;
     const float FrustratedBelow = 0.6f;     // share of desired speed under which a driver grows frustrated
     const float SwingPeriodSeconds = 30;    // intoxicated speed swings
@@ -36,7 +37,6 @@ public sealed class Simulation
     const float RollingStopSpeed = 3 * Units.MetersPerSecondPerMph; // stopping no slower than this is rolling: no pause
     const float LeftAcrossGap = 4.1f, RightGap = 6.2f, StraightGap = 6.5f, LeftGap = 7.1f; // base critical gaps, s (HCM)
     const float GapLookSpeed = SpeedLimits.MaxMph * Units.MetersPerSecondPerMph; // how far upstream a gap is looked for
-    const float ClearMarginSeconds = 0.5f;    // a car in the junction is driven past only if it clears this much sooner
     const float BoxWaitMargin = 2.5f;       // meters; a left turner waiting in the box stops this short of oncoming paths
     const float LaneWidth = RoadTypes.LaneWidthFeet * Units.MetersPerFoot;
     const float SlideSpeed = LaneWidth / Mobil.LaneChangeSeconds; // m/s sideways
@@ -379,7 +379,8 @@ public sealed class Simulation
                 continue;
             var (leaderGap, leaderSpeed, follower, followerGap) = Around(next, d, car);
             bool letIn = follower is not null && follower.LetIn == car; // it is already holding back for this car
-            if (leaderGap < MinChangeGap || followerGap < (letIn ? 0 : MinChangeGap))
+            // Never in front of a car committed to the junction ahead: it would be stuck behind this one, holding the junction.
+            if (leaderGap < p.ChangeGap || followerGap < (letIn ? 0 : p.ChangeGap) || follower?.Reserved is not null)
                 continue;
             float ownAfter = leaderGap is float.PositiveInfinity
                 ? Idm.Acceleration(p, car.Speed, car.DesiredSpeed)
@@ -430,7 +431,7 @@ public sealed class Simulation
             return;
         float d = beside.FromAlong(along);
         // The car asked decides once; one that refuses isn't asked again for a while, and the merger waits for the next.
-        if (CarsOn(beside).LastOrDefault(c => c.Distance <= d - car.Length) is Car behind && behind.LetIn is null
+        if (CarsOn(beside).LastOrDefault(c => c.Distance <= d - car.Length) is Car behind && behind.LetIn is null && behind.Reserved is null
             && SimTimeSeconds - behind.LastLetIn >= LetInSeconds)
         {
             if (driverRandom.NextSingle() < behind.Params.LetInChance)
@@ -491,11 +492,11 @@ public sealed class Simulation
         float ahead = -car.Distance;
         for (int k = car.RouteIndex; k < car.Route.Count && ahead < LookAhead; ahead += car.Route[k++].Length)
             if (car.Route[k] is Connector c)
-                Cap(c.MaxSpeed, ahead, CarActivity.SlowingForTurn);
+                Cap(c.MaxSpeed * p.CornerSpeed, ahead, CarActivity.SlowingForTurn);
             else
                 foreach (var (at, cap) in ((Lane)car.Route[k]).CurveCaps)
                     if (ahead + at > -car.Length && ahead + at < LookAhead) // still under the car counts too
-                        Cap(cap, ahead + at, CarActivity.SlowingForCurve);
+                        Cap(cap * p.CornerSpeed, ahead + at, CarActivity.SlowingForCurve);
         return (v0, why, brake);
     }
 
@@ -543,12 +544,13 @@ public sealed class Simulation
         return true;
     }
 
-    /// <summary>Zipper: the gap to a merger this car is letting in, or null (and then it lets no one in).</summary>
+    /// <summary>Zipper: the gap to a merger this car is letting in, or null (and then it lets no one in). A car committed
+    /// to the junction ahead lets no one in: the merger would be stuck in front of it while it holds the junction.</summary>
     (float Gap, float Speed)? LetInGap(Car car)
     {
         if (car.LetIn is not Car merger)
             return null;
-        if (cars.Contains(merger) && merger.Segment is Lane from && car.Segment is Lane lane && lane.Link == from.Link
+        if (car.Reserved is null && cars.Contains(merger) && merger.Segment is Lane from && car.Segment is Lane lane && lane.Link == from.Link
             && Math.Abs(lane.Id.Index - from.Id.Index) == 1 && LaneEndsShort(merger) && lane.Covers(from.Along(merger.Distance)))
         {
             float gap = lane.FromAlong(from.Along(merger.Distance)) - merger.Length - car.Distance;
@@ -615,7 +617,8 @@ public sealed class Simulation
                 }
             }
             (car.Doing, car.ClearSince) = (why, null);
-            car.WaitingSince ??= SimTimeSeconds;
+            if (why != CarActivity.WavingOut)
+                car.WaitingSince ??= SimTimeSeconds;
             return toEnd;
         }
         // A car that had to wait goes only once the way has been clear for its hesitation time; at a stop sign that's
@@ -632,7 +635,7 @@ public sealed class Simulation
 
     /// <summary>Committed: others now see the connector as taken, and this junction's decisions are forgotten.</summary>
     static void Commit(Car car, Connector next) =>
-        (car.Reserved, car.WaitingSince, car.ClearSince, car.StopDone, car.GapJudgement, car.PullInRolled) = (next, null, null, false, null, false);
+        (car.Reserved, car.WaitingSince, car.ClearSince, car.StopDone, car.GapJudgement, car.PullInRolled, car.WaveRolled) = (next, null, null, false, null, false, false);
 
     /// <summary>Where a left turner pulling into the box waits: short of the first oncoming path, or null if too close.</summary>
     float? BoxSpot(Connector next) =>
@@ -649,7 +652,7 @@ public sealed class Simulation
         foreach (Connector other in Lanes.ConflictsOf(box))
         {
             if (cars.Any(o => o != car && Holds(o, other))
-                || Lanes.OppositeLeft(box, other) && SoonestArrival(other, gap ??= GapNeeded(car, box)) < gap)
+                || Lanes.OppositeLeft(box, other) && SoonestArrival(other, null, gap ??= GapNeeded(car, box)) < gap)
             {
                 car.Doing = CarActivity.WaitingForGap;
                 return MathF.Max(0, spot - car.Distance);
@@ -676,6 +679,12 @@ public sealed class Simulation
         double now = SimTimeSeconds;
         float arriving = toLine / MathF.Max(car.Speed, MinEstimateSpeed);
         double arrived = car.WaitingSince ?? now + arriving;
+        if (car.WavingOut is Car waved)
+        {
+            if (waved.Reserved is null && cars.Contains(waved) && now - car.WaveSince < WaveSeconds)
+                return CarActivity.WavingOut;
+            car.WavingOut = null; // it went (and is now in the junction), or the wave lapsed
+        }
         float? gap = null, through = null;
         foreach (Connector other in Lanes.ConflictsOf(next))
         {
@@ -687,7 +696,7 @@ public sealed class Simulation
             // well before the other gets there. A left turner waiting in the box blocks every path but the oncoming
             // ones it waits for.
             if (cars.Any(o => o != car && Holds(o, other) && (o.WaitInBoxAt is null
-                    ? ClearTime(o, other) + ClearMarginSeconds > arriving && Arriving(o, other) < arriving + (through ??= ClearTime(car, next)) + ClearMarginSeconds
+                    ? ClearTime(o, other) + car.Params.ClearMargin > arriving && Arriving(o, other) < arriving + (through ??= ClearTime(car, next)) + car.Params.ClearMargin
                     : !Lanes.OppositeLeft(other, next))))
                 return CarActivity.Yielding;
             int rank = Rank(next), theirs = Rank(other);
@@ -695,7 +704,9 @@ public sealed class Simulation
                 continue; // they give way to this car
             if (theirs > rank || oncoming)
             {
-                if (SoonestArrival(other, gap ??= GapNeeded(car, next)) < gap)
+                if (theirs > rank && WavedOut(car, other))
+                    continue;
+                if (SoonestArrival(other, theirs > rank ? next : null, gap ??= GapNeeded(car, next)) < gap)
                     return CarActivity.WaitingForGap;
                 continue;
             }
@@ -705,7 +716,7 @@ public sealed class Simulation
                 if (NoRoom(o, other))
                     continue; // it can't go anyway, so don't wait for it
                 // Deadlock breaker: after a while, the boldest goes (ties to the longest waiter, then the lower car id).
-                if (o.WaitingSince is double theirWait && car.WaitingSince is double mine && now - mine > DeadlockAfterSeconds
+                if (o.WaitingSince is double theirWait && car.WaitingSince is double mine && now - mine > car.Params.DeadlockWait
                     && (car.EffectiveAggression, -mine, -car.Id).CompareTo((o.EffectiveAggression, -theirWait, -o.Id)) > 0)
                     continue;
                 // First come, first served: when they reach (or reached) their stop line, or at a stop sign when they
@@ -745,9 +756,26 @@ public sealed class Simulation
         if (remaining <= 0)
             return 0;
         // Speeding up at most to the connector's speed (or its desired speed), then holding it.
-        float a = o.Params.MaxAcceleration, v = o.Speed, top = MathF.Max(v, MathF.Min(connector.MaxSpeed, o.DesiredSpeed));
+        float a = o.Params.MaxAcceleration, v = o.Speed, top = MathF.Max(v, MathF.Min(connector.MaxSpeed * o.Params.CornerSpeed, o.DesiredSpeed));
         float speedUp = (top - v) / a, speedUpDistance = (v + top) / 2 * speedUp;
         return remaining <= speedUpDistance ? (MathF.Sqrt(v * v + 2 * a * remaining) - v) / a : speedUp + (remaining - speedUpDistance) / top;
+    }
+
+    /// <summary>Waving out (MILESTONE_6_B): the front car of a main-road lane, crawling near its line and not yet
+    /// committed, may wave out a side-road car that has waited a while, by its let-in chance, asked once per junction. It then holds
+    /// at its line (MustWait) until the side car has gone, without counting as waiting.</summary>
+    bool WavedOut(Car car, Connector other)
+    {
+        if (SimTimeSeconds - (car.WaitingSince ?? SimTimeSeconds) < WaveAfterSeconds || CarsOn(Lanes.Lanes[other.From]).LastOrDefault() is not Car o || o.Reserved is not null
+            || o.RouteIndex + 1 >= o.Route.Count || o.Route[o.RouteIndex + 1] != other || o.Speed > WaveSpeed || o.Segment.Length - o.Distance > WaveDistance)
+            return false;
+        if (!o.WaveRolled)
+        {
+            o.WaveRolled = true;
+            if (driverRandom.NextSingle() < o.Params.LetInChance)
+                (o.WavingOut, o.WaveSince) = (car, SimTimeSeconds);
+        }
+        return o.WavingOut == car;
     }
 
     /// <summary>Gap acceptance (MILESTONE_6 section 4.3): the gap this driver needs for this movement, rolled
@@ -759,23 +787,27 @@ public sealed class Simulation
             : next.Turn == Turn.Straight ? StraightGap : LeftGap;
         car.GapJudgement ??= car.Params.GapError * (2 * driverRandom.NextSingle() - 1);
         float hesitated = car.ClearSince is double since ? (float)(SimTimeSeconds - since) : 0;
-        return baseGap * car.Params.GapFactor * (1 + car.GapJudgement.Value) - hesitated;
+        // Barging (MILESTONE_6_B): at a sign, a frustrated rule breaker takes a smaller gap than it should.
+        float barging = next.Sign == JunctionSign.None ? 0 : 0.5f * car.Traits[Trait.RuleBreaking] / 100 * car.Frustration;
+        return baseGap * car.Params.GapFactor * (1 + car.GapJudgement.Value) * (1 - barging) - hesitated;
     }
 
     /// <summary>
     /// The soonest arrival (seconds) at a connector's line of any car whose route goes through it: looking upstream
     /// through lanes, joints and intersections as far as a car at the top speed limit covers in `horizon` seconds.
-    /// Cars waiting at a line (here or upstream) don't count: they reserve before they go, and that protects the
-    /// crossing car; nor does anything behind one waiting at the front of the conflicting lane.
-    /// Expected, by decision (Richard, 2026-12-20): a car marked as waiting is invisible here even while it is still
-    /// rolling, so once a main-road car has to wait, yield and stop cars keep taking their turn ahead of it. A known
-    /// bug, but an expected one: when the cross lanes are blocked from going, everyone waiting at a yield sign goes.
+    /// Cars waiting at a line upstream don't count: they reserve before they go, and that protects the crossing car.
+    /// For a car at a sign (`mine` given), the car waiting at the front of the conflicting lane does count (it goes the
+    /// moment its way clears), so a queue at a yield sign can't pour out behind the first car that forced its way in;
+    /// unless it waits for room in a lane other than `mine`'s: it can't go anyway. When the front car doesn't count,
+    /// nothing behind it does either. Between equal ranks (a left turn and oncoming traffic) waiting cars never count,
+    /// or three cars each waiting on the next could lock an uncontrolled junction.
     /// </summary>
-    float SoonestArrival(Connector other, float horizon)
+    float SoonestArrival(Connector other, Connector? mine, float horizon)
     {
         float reach = horizon * GapLookSpeed, soonest = float.PositiveInfinity;
         Lane first = Lanes.Lanes[other.From];
-        if (CarsOn(first).LastOrDefault() is { WaitingSince: not null })
+        Car? front = CarsOn(first).LastOrDefault();
+        if (front is { WaitingSince: not null } && (mine is null || front.Doing == CarActivity.WaitingForRoom && other.To != mine.To))
             return soonest;
         var queue = new Queue<(Segment Segment, float ToLine)>([(first, first.Length)]); // ToLine: segment start to the line
         var seen = new HashSet<Segment>();
@@ -785,7 +817,7 @@ public sealed class Simulation
             if (!seen.Add(segment))
                 continue;
             foreach (Car o in CarsOn(segment))
-                if (o.WaitingSince is null && IndexOf(o.Route, other) > o.RouteIndex)
+                if ((o.WaitingSince is null || o == front) && IndexOf(o.Route, other) > o.RouteIndex)
                     soonest = MathF.Min(soonest, (toLine - o.Distance) / MathF.Max(o.Speed, MinEstimateSpeed));
             if (toLine >= reach)
                 continue;
