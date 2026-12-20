@@ -14,7 +14,10 @@ public partial class LeftToolbar : PanelContainer
 
     VBoxContainer roadTypes = null!, roadProperties = null!, nodeProperties = null!, roadEnd = null!, signProperties = null!, carProperties = null!;
     VBoxContainer oneWayOnly = null!, culDeSacOnly = null!, pocketSection = null!;
-    Button selectButton = null!, signButton = null!, deleteNodeButton = null!;
+    Button selectButton = null!, signButton = null!, stopButton = null!, yieldButton = null!, deleteNodeButton = null!;
+    VBoxContainer approaches = null!, approachRows = null!;
+    Label controlLabel = null!;
+    static readonly string[] Compass = ["E", "SE", "S", "SW", "W", "NW", "N", "NE"]; // from +x, turning toward +y (down)
     readonly List<Button> drawButtons = [];
     Label laneWarning = null!, roadRefusal = null!, nodeKindLabel = null!, nodeRoadsLabel = null!, endCounters = null!, endNote = null!;
     Label carSpecs = null!, driverInfo = null!, carNow = null!;
@@ -44,6 +47,8 @@ public partial class LeftToolbar : PanelContainer
             drawButtons.Add(button);
         }
         signButton = ToolButton("Speed limit", tools, EditorTool.PlaceSign);
+        stopButton = ToolButton("Stop sign", tools, EditorTool.PlaceStop);
+        yieldButton = ToolButton("Yield sign", tools, EditorTool.PlaceYield);
         var snap = new CheckBox { Text = "Snap", ButtonPressed = State.SnapEnabled, FocusMode = FocusModeEnum.None };
         snap.Toggled += on => State.SnapEnabled = on;
         roadTypes.AddChild(snap);
@@ -106,6 +111,16 @@ public partial class LeftToolbar : PanelContainer
         nodeProperties = Section(box, "Node Properties");
         nodeKindLabel = AddLabel(nodeProperties);
         nodeRoadsLabel = AddLabel(nodeProperties);
+        approaches = new VBoxContainer();
+        nodeProperties.AddChild(approaches);
+        controlLabel = AddLabel(approaches);
+        AddLabel(approaches, "APPROACHES");
+        approachRows = new VBoxContainer();
+        approaches.AddChild(approachRows);
+        var signButtons = new HBoxContainer();
+        approaches.AddChild(signButtons);
+        AddButton(signButtons, "All-way stop", () => NetworkEditor.SetAllApproaches(Network, State.SelectedNode!.Value, JunctionSign.Stop));
+        AddButton(signButtons, "Clear signs", () => NetworkEditor.SetAllApproaches(Network, State.SelectedNode!.Value, JunctionSign.None));
         roadEnd = new VBoxContainer();
         nodeProperties.AddChild(roadEnd);
         endNote = AddLabel(roadEnd);
@@ -188,7 +203,7 @@ public partial class LeftToolbar : PanelContainer
     {
         follow.SetPressedNoSignal(State.Following);
         CarSpecs specs = car.Specs;
-        carSpecs.Text = $"Size  {Units.MetersToFeet(specs.Length):0} × {Units.MetersToFeet(specs.Width):0.#} ft\n"
+        carSpecs.Text = $"{Personality.Describe(car.Traits, main.Simulation.Drivers)}\nSize  {Units.MetersToFeet(specs.Length):0} × {Units.MetersToFeet(specs.Width):0.#} ft\n"
             + $"0–60 mph  {specs.ZeroToSixtySeconds:0.0} s\n60–0 mph  {Units.MetersToFeet(specs.StoppingDistanceFromSixty):0} ft\n"
             + $"Top speed  {Mph(specs.TopSpeed)} mph";
         foreach (Trait trait in Personality.All)
@@ -204,12 +219,18 @@ public partial class LeftToolbar : PanelContainer
         DriverParams p = car.Params;
         driverInfo.Text = $"Reaction time  {p.ReactionTime:0.0} s\nFollowing gap  {p.TimeGap:0.0} s\n"
             + $"Desired speed  {(p.SpeedFactor - 1) * 100:+0;-0;+0}% of limit\n"
-            + $"Accel / brake  {p.MaxAcceleration / specs.MaxAcceleration:0%} / {p.ComfortableBraking / specs.MaxBraking:0%} used";
+            + $"Accel / brake  {p.MaxAcceleration / specs.MaxAcceleration:0%} / {p.ComfortableBraking / specs.MaxBraking:0%} used\n"
+            + $"Gap needed  ×{p.GapFactor:0.00}\n"
+            + (Units.MetersPerSecondToMph(p.StopSpeed) >= 3 ? $"Rolls stops at {Mph(p.StopSpeed)} mph" : $"Stops at {Units.MetersPerSecondToMph(p.StopSpeed):0.0} mph, pauses {p.StopPause:0.0} s");
         string motion = car.Speed < 0.1f && car.Acceleration <= 0 ? "Stopped" : car.Acceleration > 0.2f ? "Accelerating" : car.Acceleration < -0.2f ? "Braking" : "Steady";
         carNow.Text = $"Speed {Mph(car.Speed)} mph   {motion}\n"
-            + $"Thinks limit {Mph(car.RememberedLimit)} (actual {Mph(car.ActualLimit)})\nDoing: {car.Doing}\n"
+            + $"Thinks limit {Mph(car.RememberedLimit)} (actual {Mph(car.ActualLimit)})\nDoing: {Describe(car.Doing)}\n"
             + $"From: Node {car.Origin}   To: Node {car.Destination}";
     }
+
+    /// <summary>"WaitingForGap" → "Waiting for gap".</summary>
+    static string Describe(CarActivity doing) =>
+        System.Text.RegularExpressions.Regex.Replace(doing.ToString(), "(?<=.)([A-Z])", m => " " + m.Value.ToLowerInvariant());
 
     static int Mph(float metersPerSecond) => Mathf.RoundToInt(Units.MetersPerSecondToMph(metersPerSecond));
 
@@ -243,6 +264,8 @@ public partial class LeftToolbar : PanelContainer
         for (int i = 0; i < DrawTypes.Length; i++)
             drawButtons[i].SetPressedNoSignal(State.Tool == EditorTool.DrawRoad && State.DrawType == DrawTypes[i].Type);
         signButton.SetPressedNoSignal(State.Tool == EditorTool.PlaceSign);
+        stopButton.SetPressedNoSignal(State.Tool == EditorTool.PlaceStop);
+        yieldButton.SetPressedNoSignal(State.Tool == EditorTool.PlaceYield);
 
         Network.Roads.TryGetValue(State.SelectedRoad ?? 0, out Road? road);
         Network.Signs.TryGetValue(State.SelectedSign ?? 0, out SpeedSign? sign);
@@ -285,10 +308,11 @@ public partial class LeftToolbar : PanelContainer
             nodeKindLabel.Text = Network.KindOf(nodeId) switch
             {
                 NodeKind.RoadEnd => "Road end",
-                NodeKind.Flow => Network.RoadsAt(nodeId).Count == 2 ? "Joint" : "Merge / diverge",
+                NodeKind.Flow => Network.RoadsAt(nodeId).Count == 2 ? "Joint" : Network.TakesJunctionSigns(nodeId) ? "Merge" : "Diverge",
                 _ => "Intersection",
             };
             nodeRoadsLabel.Text = $"Roads: {Network.RoadsAt(nodeId).Count}";
+            ShowApproaches(nodeId);
             RoadEnd? end = Network.Nodes[nodeId].End;
             roadEnd.Visible = end is not null;
             if (end is not null)
@@ -307,6 +331,38 @@ public partial class LeftToolbar : PanelContainer
             string? refusal = NetworkEditor.DeleteNode(Network.Clone(), nodeId);
             deleteNodeButton.Disabled = refusal is not null;
             deleteNodeButton.TooltipText = refusal ?? "";
+        }
+    }
+
+    /// <summary>Control and one None / Yield / Stop row per approach, named by the compass point it comes from.</summary>
+    void ShowApproaches(int nodeId)
+    {
+        approaches.Visible = Network.TakesJunctionSigns(nodeId);
+        State.HighlightedApproach = null;
+        foreach (var row in approachRows.GetChildren())
+            row.QueueFree();
+        if (!approaches.Visible)
+            return;
+        var roads = Network.ApproachesTo(nodeId).ToList();
+        int signed = roads.Count(r => r.SignInto(nodeId) != JunctionSign.None);
+        controlLabel.Text = "Control: " + (signed == 0 ? "Uncontrolled" : Network.IsAllWayStop(nodeId) ? "All-way stop" : $"Signs on {signed} of {roads.Count}");
+        foreach (Road road in roads)
+        {
+            var direction = Network.DirectionFrom(road.Id, nodeId); // where the road leaves the Node: where its traffic comes from
+            int point = Mathf.PosMod(Mathf.RoundToInt(Mathf.Atan2(direction.Y, direction.X) / (Mathf.Pi / 4)), 8);
+            var row = new HBoxContainer();
+            approachRows.AddChild(row);
+            AddLabel(row, $"From {Compass[point],-2} (road {road.Id})").SizeFlagsHorizontal = SizeFlags.ExpandFill;
+            var choice = new OptionButton { FocusMode = FocusModeEnum.None };
+            foreach (JunctionSign sign in Enum.GetValues<JunctionSign>())
+                choice.AddItem(sign.ToString());
+            choice.Select((int)road.SignInto(nodeId));
+            int roadId = road.Id;
+            choice.ItemSelected += index => NetworkEditor.SetJunctionSign(Network, roadId, nodeId, (JunctionSign)(int)index);
+            row.AddChild(choice);
+            row.MouseEntered += () => State.HighlightedApproach = (roadId, nodeId);
+            row.MouseExited += () => State.HighlightedApproach = null;
+            row.MouseFilter = MouseFilterEnum.Pass;
         }
     }
 

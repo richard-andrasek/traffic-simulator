@@ -1,0 +1,262 @@
+{
+  "format": 1,
+  "nodes": [
+    {
+      "id": 1,
+      "x": -24.384,
+      "y": -67.056,
+      "elevation": 0,
+      "end": {
+        "generatorPerMinute": 10,
+        "sinkPerMinute": 20,
+        "defaultSpeedLimit": 15.6463995
+      }
+    },
+    {
+      "id": 2,
+      "x": -24.38401,
+      "y": 134.112,
+      "elevation": 0,
+      "end": {
+        "generatorPerMinute": 10,
+        "sinkPerMinute": 20,
+        "defaultSpeedLimit": 15.6463995
+      }
+    },
+    {
+      "id": 3,
+      "x": -112.776,
+      "y": 18.288,
+      "elevation": 0,
+      "end": {
+        "generatorPerMinute": 10,
+        "sinkPerMinute": 20,
+        "defaultSpeedLimit": 15.6463995
+      }
+    },
+    {
+      "id": 4,
+      "x": 152.4,
+      "y": 18.288,
+      "elevation": 0,
+      "end": {
+        "generatorPerMinute": 10,
+        "sinkPerMinute": 20,
+        "defaultSpeedLimit": 15.6463995
+      }
+    },
+    {
+      "id": 5,
+      "x": -24.384007,
+      "y": 18.287994,
+      "elevation": 0
+    },
+    {
+      "id": 6,
+      "x": 69.7992,
+      "y": -76.200005,
+      "elevation": 0,
+      "end": {
+        "generatorPerMinute": 10,
+        "sinkPerMinute": 20,
+        "defaultSpeedLimit": 15.6463995
+      }
+    },
+    {
+      "id": 7,
+      "x": 69.799194,
+      "y": 128.01599,
+      "elevation": 0,
+      "end": {
+        "generatorPerMinute": 10,
+        "sinkPerMinute": 20,
+        "defaultSpeedLimit": 15.6463995
+      }
+    },
+    {
+      "id": 8,
+      "x": 69.79921,
+      "y": 18.287998,
+      "elevation": 0
+    },
+    {
+      "id": 9,
+      "x": 82.6008,
+      "y": 128.01599,
+      "elevation": 0,
+      "end": {
+        "generatorPerMinute": 10,
+        "sinkPerMinute": 20,
+        "defaultSpeedLimit": 15.6463995
+      }
+    },
+    {
+      "id": 10,
+      "x": 82.60081,
+      "y": -76.200005,
+      "elevation": 0,
+      "end": {
+        "generatorPerMinute": 10,
+        "sinkPerMinute": 20,
+        "defaultSpeedLimit": 15.6463995
+      }
+    },
+    {
+      "id": 11,
+      "x": 82.6008,
+      "y": 18.287998,
+      "elevation": 0
+    }
+  ],
+  "roads": [
+    {
+      "id": 2,
+      "a": 1,
+      "b": 5,
+      "curveX": -24.384003,
+      "curveY": -24.384003,
+      "type": "SingleLane",
+      "width": 7.9248
+    },
+    {
+      "id": 3,
+      "a": 5,
+      "b": 2,
+      "curveX": -24.384008,
+      "curveY": 76.2,
+      "type": "SingleLane",
+      "width": 7.9248
+    },
+    {
+      "id": 4,
+      "a": 3,
+      "b": 5,
+      "curveX": -68.58,
+      "curveY": 18.287998,
+      "type": "TwoLane",
+      "width": 14.6304
+    },
+    {
+      "id": 6,
+      "a": 5,
+      "b": 8,
+      "curveX": 22.707603,
+      "curveY": 18.287996,
+      "type": "TwoLane",
+      "width": 14.6304
+    },
+    {
+      "id": 10,
+      "a": 8,
+      "b": 11,
+      "curveX": 76.200005,
+      "curveY": 18.287998,
+      "type": "TwoLane",
+      "width": 14.6304
+    },
+    {
+      "id": 8,
+      "a": 6,
+      "b": 8,
+      "curveX": 69.79921,
+      "curveY": -28.956003,
+      "type": "OneWay",
+      "width": 7.9248,
+      "oneWayLanes": 2,
+      "signAtB": "Stop"
+    },
+    {
+      "id": 9,
+      "a": 8,
+      "b": 7,
+      "curveX": 69.7992,
+      "curveY": 73.15199,
+      "type": "OneWay",
+      "width": 7.9248,
+      "oneWayLanes": 2
+    },
+    {
+      "id": 11,
+      "a": 11,
+      "b": 4,
+      "curveX": 117.5004,
+      "curveY": 18.288,
+      "type": "TwoLane",
+      "width": 14.6304
+    },
+    {
+      "id": 12,
+      "a": 9,
+      "b": 11,
+      "curveX": 82.6008,
+      "curveY": 73.15199,
+      "type": "OneWay",
+      "width": 7.9248,
+      "oneWayLanes": 2,
+      "signAtB": "Stop"
+    },
+    {
+      "id": 13,
+      "a": 11,
+      "b": 10,
+      "curveX": 82.6008,
+      "curveY": -28.956003,
+      "type": "OneWay",
+      "width": 7.9248,
+      "oneWayLanes": 2
+    }
+  ],
+  "signs": [],
+  "drivers": [
+    {
+      "trait": "Aggression",
+      "enabled": true,
+      "weight": 51
+    },
+    {
+      "trait": "Inconsideration",
+      "enabled": true,
+      "weight": 58
+    },
+    {
+      "trait": "RuleBreaking",
+      "enabled": true,
+      "weight": 25
+    },
+    {
+      "trait": "Distraction",
+      "enabled": true,
+      "weight": 20
+    },
+    {
+      "trait": "Intoxication",
+      "enabled": true,
+      "weight": 3
+    },
+    {
+      "trait": "Inexperience",
+      "enabled": true,
+      "weight": 25
+    },
+    {
+      "trait": "Impatience",
+      "enabled": true,
+      "weight": 30
+    },
+    {
+      "trait": "Indecision",
+      "enabled": true,
+      "weight": 20
+    },
+    {
+      "trait": "Unfamiliarity",
+      "enabled": true,
+      "weight": 10
+    },
+    {
+      "trait": "SlowReaction",
+      "enabled": true,
+      "weight": 25
+    }
+  ]
+}

@@ -215,4 +215,95 @@ public class NetworkEditorTests
         }
         Assert.Null(ClampToMinAngle(net, new RoadAnchor.AtNode(NodeAt(net, 0, 0)), new(50, 10)));
     }
+
+    // Stop and yield signs (MILESTONE_6 section 5).
+
+    static int RoadFrom(RoadNetwork net, int node, float x, float y) =>
+        net.RoadsAt(node).Single(id => Vector2.Distance(net.Nodes[net.Roads[id].OtherEnd(node)].Position, new(x, y)) < 0.01f);
+
+    [Fact]
+    public void JunctionSignsGoOnApproachesIntoIntersectionsJointsAndMerges()
+    {
+        var net = TestMaps.Cross();
+        int center = NodeAt(net, 0, 0), west = RoadFrom(net, center, -200, 0);
+        Assert.Null(SetJunctionSign(net, west, center, JunctionSign.Stop));
+        Assert.Equal(JunctionSign.Stop, net.Roads[west].SignInto(center));
+        Assert.NotNull(SetJunctionSign(net, west, NodeAt(net, -200, 0), JunctionSign.Stop)); // a road end
+
+        Assert.Null(SplitRoad(net, west, 0.5f, out int joint));
+        Assert.Null(SetAllApproaches(net, joint, JunctionSign.Yield));
+        Assert.All(net.RoadsAt(joint), id => Assert.Equal(JunctionSign.Yield, net.Roads[id].SignInto(joint)));
+
+        // One-way roads: a merge takes signs, a diverge doesn't, and a road leaving a Node has no approach there.
+        var merge = new RoadNetwork();
+        int m = Add(merge, Free(-200, -50), Free(0, 0));
+        Add(merge, Free(-200, 50), new RoadAnchor.AtNode(m));
+        Add(merge, new RoadAnchor.AtNode(m), Free(200, 0));
+        foreach (int id in merge.Roads.Keys.ToList())
+            Assert.Null(SetRoadType(merge, id, RoadType.OneWay));
+        Assert.Null(SetAllApproaches(merge, m, JunctionSign.Yield));
+        Assert.Equal(2, merge.Roads.Values.Count(r => r.SignInto(m) == JunctionSign.Yield));
+        Assert.NotNull(SetJunctionSign(merge, RoadFrom(merge, m, 200, 0), m, JunctionSign.Stop));
+        Assert.Null(ReverseRoad(merge, RoadFrom(merge, m, -200, -50)));
+        Assert.Null(ReverseRoad(merge, RoadFrom(merge, m, -200, 50)));
+        Assert.Null(ReverseRoad(merge, RoadFrom(merge, m, 200, 0))); // now a diverge
+        Assert.All(merge.Roads.Values, r => Assert.Equal(JunctionSign.None, r.SignInto(m)));
+        Assert.NotNull(SetAllApproaches(merge, m, JunctionSign.Stop));
+    }
+
+    [Fact]
+    public void DeletingARoadOfAThreeWayStopLeavesAJointWithItsSigns()
+    {
+        var net = TestMaps.Cross();
+        int center = NodeAt(net, 0, 0);
+        Assert.Null(DeleteRoad(net, RoadFrom(net, center, 0, 200)));
+        Assert.Null(SetAllApproaches(net, center, JunctionSign.Stop));
+        Assert.Null(DeleteRoad(net, RoadFrom(net, center, 0, -200)));
+        Assert.Equal(2, net.RoadsAt(center).Count(id => net.Roads[id].SignInto(center) == JunctionSign.Stop));
+        Assert.Null(DeleteRoad(net, RoadFrom(net, center, 200, 0)));
+        Assert.All(net.Roads.Values, r => Assert.Equal((JunctionSign.None, JunctionSign.None), (r.SignAtA, r.SignAtB)));
+    }
+
+    [Fact]
+    public void SplitAndMergeKeepSignsAtTheirEnds()
+    {
+        var net = TestMaps.Cross();
+        int center = NodeAt(net, 0, 0);
+        Assert.Null(SetJunctionSign(net, RoadFrom(net, center, -200, 0), center, JunctionSign.Stop));
+        Assert.Null(SplitRoad(net, RoadFrom(net, center, -200, 0), 0.5f, out int joint));
+        Assert.Equal(JunctionSign.Stop, net.Roads[RoadFrom(net, center, -100, 0)].SignInto(center));
+        Assert.All(net.RoadsAt(joint), id => Assert.Equal(JunctionSign.None, net.Roads[id].SignInto(joint)));
+        Assert.Null(DeleteNode(net, joint));
+        Assert.Equal(JunctionSign.Stop, net.Roads[RoadFrom(net, center, -200, 0)].SignInto(center));
+    }
+
+    [Fact]
+    public void ReversingAOneWayRoadMovesItsSignToTheEndItNowDrivesInto()
+    {
+        var net = TestMaps.Cross();
+        int center = NodeAt(net, 0, 0);
+        Assert.Null(SplitRoad(net, RoadFrom(net, center, -200, 0), 0.5f, out int joint));
+        int road = RoadFrom(net, center, -100, 0);
+        Assert.Null(SetRoadType(net, road, RoadType.OneWay));
+        if (net.Roads[road].NodeB != center)
+            Assert.Null(ReverseRoad(net, road));
+        Assert.Null(SetJunctionSign(net, road, center, JunctionSign.Stop));
+        Assert.Null(ReverseRoad(net, road));
+        Assert.Equal((JunctionSign.None, JunctionSign.Stop), (net.Roads[road].SignInto(center), net.Roads[road].SignInto(joint)));
+    }
+
+    [Fact]
+    public void ARoadAddedToAnAllWayStopGetsAStopSign()
+    {
+        var net = TestMaps.Cross();
+        int center = NodeAt(net, 0, 0);
+        Assert.Null(SetAllApproaches(net, center, JunctionSign.Stop));
+        Add(net, new RoadAnchor.AtNode(center), Free(150, 150));
+        Assert.Equal(JunctionSign.Stop, net.Roads[RoadFrom(net, center, 150, 150)].SignInto(center));
+        Assert.True(net.IsAllWayStop(center));
+
+        Assert.Null(SetJunctionSign(net, RoadFrom(net, center, 150, 150), center, JunctionSign.None)); // now a four-of-five stop
+        Add(net, new RoadAnchor.AtNode(center), Free(-150, -150));
+        Assert.Equal(JunctionSign.None, net.Roads[RoadFrom(net, center, -150, -150)].SignInto(center));
+    }
 }

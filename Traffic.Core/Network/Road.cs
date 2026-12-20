@@ -9,6 +9,9 @@ public enum RoadType { SingleLane, TwoLane, OneWay, CulDeSac }
 [Flags]
 public enum Pockets { None = 0, Left = 1, Right = 2 }
 
+/// <summary>Control on one approach into a Node, in rank order: None (priority) above Yield above Stop.</summary>
+public enum JunctionSign { None, Yield, Stop }
+
 public static class RoadTypes
 {
     public const int MaxOneWayLanes = 4;
@@ -74,12 +77,29 @@ public sealed class Road(int id, int nodeA, int nodeB, Vector2 curvePoint, RoadT
     public Pockets PocketsAtA { get; internal set; }
     public Pockets PocketsAtB { get; internal set; }
 
+    /// <summary>Stop or yield sign on the approach into Node A (traffic driving B → A) and into Node B.</summary>
+    public JunctionSign SignAtA { get; internal set; }
+    public JunctionSign SignAtB { get; internal set; }
+
     /// <summary>Meters, the same for every pocket on this road.</summary>
     public float PocketLength { get; internal set; } = Units.FeetToMeters(RoadTypes.DefaultPocketFeet);
 
     public int OtherEnd(int nodeId) => nodeId == NodeA ? NodeB : NodeA;
 
     public Pockets PocketsInto(int nodeId) => nodeId == NodeA ? PocketsAtA : nodeId == NodeB ? PocketsAtB : Pockets.None;
+
+    public JunctionSign SignInto(int nodeId) => nodeId == NodeA ? SignAtA : nodeId == NodeB ? SignAtB : JunctionSign.None;
+
+    /// <summary>Whether traffic on this road drives into the Node (one-way roads only drive into Node B).</summary>
+    public bool DrivesInto(int nodeId) => nodeId == NodeB || nodeId == NodeA && Type != RoadType.OneWay;
+
+    internal void SetSignInto(int nodeId, JunctionSign sign)
+    {
+        if (nodeId == NodeA)
+            SignAtA = sign;
+        else
+            SignAtB = sign;
+    }
 
     /// <summary>A copy with another id, ends and Curve point; every property comes along.</summary>
     internal Road With(int id, int nodeA, int nodeB, Vector2 curvePoint) => new(id, nodeA, nodeB, curvePoint, Type, Width)
@@ -88,6 +108,8 @@ public sealed class Road(int id, int nodeA, int nodeB, Vector2 curvePoint, RoadT
         BulbDiameter = BulbDiameter,
         PocketsAtA = PocketsAtA,
         PocketsAtB = PocketsAtB,
+        SignAtA = SignAtA,
+        SignAtB = SignAtB,
         PocketLength = PocketLength,
     };
 }

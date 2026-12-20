@@ -55,8 +55,11 @@ public class TrafficScenarioTests
             {
                 sim.Step();
                 var inside = sim.Cars.Where(c => c.Segment is Connector).Select(c => (Connector)c.Segment).ToList();
-                foreach (Connector a in inside)
-                    Assert.DoesNotContain(inside, b => sim.Lanes.ConflictsOf(a).Contains(b));
+                // A left turner waiting in the box shares the junction with the oncoming traffic it waits for.
+                foreach (Car a in sim.Cars.Where(c => c.Segment is Connector))
+                    Assert.DoesNotContain(inside, b => sim.Lanes.ConflictsOf((Connector)a.Segment).Contains(b)
+                        && !(a.WaitInBoxAt is not null && sim.Lanes.OppositeLeft((Connector)a.Segment, b))
+                        && !sim.Cars.Any(w => w.Segment == b && w.WaitInBoxAt is not null && sim.Lanes.OppositeLeft(b, (Connector)a.Segment)));
             }
             int absorbed = net.Nodes.Keys.Sum(id => sim.StatsAt(id).Absorbed);
             Assert.True(absorbed > lastAbsorbed + 5, $"only {absorbed - lastAbsorbed} cars got through in minute {minute}");

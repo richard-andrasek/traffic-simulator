@@ -9,6 +9,7 @@ public partial class RoadsView : Node2D
     static readonly Color Asphalt = new("#2E2E2E");
     static readonly Color WhiteLine = new("#F2F2F2");
     static readonly Color YellowLine = new("#F2C200");
+    static readonly Color StopRed = new("#C8102E");
     public const float SignSize = 4 * Units.MetersPerFoot; // sign panel width; signs are drawn larger than life to stay readable
     const int SignFontSize = 32;
     const float ArrowLength = 10 * Units.MetersPerFoot;
@@ -49,11 +50,35 @@ public partial class RoadsView : Node2D
             return;
         float lineWidth = Mathf.Max(MarkingLayout.LineWidth, MinMarkingPixels / pixelsPerMeter);
         foreach (Marking marking in MarkingLayout.For(network))
-            DrawPolyline([.. marking.Points.Select(p => p.ToGodot())], marking.Color == MarkingColor.Yellow ? YellowLine : WhiteLine, lineWidth);
+            DrawPolyline([.. marking.Points.Select(p => p.ToGodot())], marking.Color == MarkingColor.Yellow ? YellowLine : WhiteLine,
+                Mathf.Max(marking.Width, MinMarkingPixels / pixelsPerMeter));
         foreach (PaintedArrow arrow in MarkingLayout.Arrows(network))
             DrawArrow(arrow, lineWidth * 2);
         foreach (SpeedSign sign in network.Signs.Values)
             DrawSign(Picker.SignPosition(network, sign).ToGodot(), Mathf.RoundToInt(Units.MetersPerSecondToMph(sign.Limit)).ToString());
+        foreach (Road road in network.Roads.Values)
+            foreach (int end in new[] { road.NodeA, road.NodeB })
+                if (road.SignInto(end) is var junctionSign and not JunctionSign.None)
+                    DrawJunctionSign(this, Picker.JunctionSignPosition(network, road.Id, end).ToGodot(), junctionSign, Colors.White);
+    }
+
+    /// <summary>A red octagon with a white border (stop), or a white triangle with a red border, point down (yield).
+    /// Tint fades or reddens it for a tool's ghost.</summary>
+    public static void DrawJunctionSign(CanvasItem canvas, Vector2 center, JunctionSign sign, Color tint)
+    {
+        float radius = SignSize * 0.6f;
+        Vector2[] Shape(int corners, float r, float turn) =>
+            [.. Enumerable.Range(0, corners).Select(k => center + r * Vector2.FromAngle(turn + k * Mathf.Tau / corners))];
+        if (sign == JunctionSign.Stop)
+        {
+            canvas.DrawColoredPolygon(Shape(8, radius, Mathf.Pi / 8), Colors.White * tint);
+            canvas.DrawColoredPolygon(Shape(8, radius * 0.85f, Mathf.Pi / 8), StopRed * tint);
+        }
+        else
+        {
+            canvas.DrawColoredPolygon(Shape(3, radius * 1.2f, Mathf.Pi / 2), StopRed * tint);   // y-down: first corner points down
+            canvas.DrawColoredPolygon(Shape(3, radius * 0.7f, Mathf.Pi / 2), Colors.White * tint);
+        }
     }
 
     /// <summary>A lane arrow: straight, or bending left or right halfway along.</summary>

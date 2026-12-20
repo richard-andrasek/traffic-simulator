@@ -1,4 +1,4 @@
-[gd_scene load_steps=13 format=3]
+[gd_scene load_steps=14 format=3]
 
 [ext_resource type="Script" path="res://Main.cs" id="1_main"]
 [ext_resource type="Script" path="res://Views2D/GroundView.cs" id="2_ground"]
@@ -10,6 +10,7 @@
 [ext_resource type="Script" path="res://UI/LeftToolbar.cs" id="8_toolbar"]
 [ext_resource type="Script" path="res://Views2D/CarsView.cs" id="9_cars"]
 [ext_resource type="Script" path="res://Tools/SignTool.cs" id="10_sign"]
+[ext_resource type="Script" path="res://Tools/JunctionSignTool.cs" id="11_junction"]
 
 [sub_resource type="ButtonGroup" id="SpeedGroup"]
 
@@ -33,6 +34,9 @@ script = ExtResource("6_draw")
 
 [node name="SignTool" type="Node2D" parent="."]
 script = ExtResource("10_sign")
+
+[node name="JunctionSignTool" type="Node2D" parent="."]
+script = ExtResource("11_junction")
 
 [node name="Camera" type="Camera2D" parent="."]
 script = ExtResource("3_camera")

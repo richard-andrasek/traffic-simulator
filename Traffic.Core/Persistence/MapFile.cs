@@ -5,16 +5,17 @@ using System.Text.Json.Serialization;
 namespace Traffic.Core;
 
 /// <summary>JSON save/load of a road network and the map's Driver… settings. All values in SI (meters, m/s).
-/// Reads formats 1 to 3 (milestones 2 to 4) too, with the default driver settings.</summary>
+/// Only format 1 is read.</summary>
 public static class MapFile
 {
-    const int Format = 4;
+    const int Format = 1;
 
-    sealed record MapDto(int Format, List<NodeDto> Nodes, List<RoadDto> Roads, List<SignDto>? Signs, List<DriverDto>? Drivers);
+    sealed record MapDto(int Format, List<NodeDto> Nodes, List<RoadDto> Roads, List<SignDto> Signs, List<DriverDto> Drivers);
     sealed record DriverDto(Trait Trait, bool Enabled, float Weight);
     sealed record NodeDto(int Id, float X, float Y, float Elevation, RoadEnd? End);
     sealed record RoadDto(int Id, int A, int B, float CurveX, float CurveY, RoadType Type, float Width,
-        int? OneWayLanes = null, float? BulbDiameter = null, Pockets? PocketsAtA = null, Pockets? PocketsAtB = null, float? PocketLength = null);
+        int? OneWayLanes = null, float? BulbDiameter = null, Pockets? PocketsAtA = null, Pockets? PocketsAtB = null, float? PocketLength = null,
+        JunctionSign? SignAtA = null, JunctionSign? SignAtB = null);
     sealed record SignDto(int Id, int Road, float T, bool Forward, float Limit);
 
     static readonly JsonSerializerOptions Options = new()
@@ -34,7 +35,9 @@ public static class MapFile
             r.Type == RoadType.CulDeSac ? r.BulbDiameter : null,
             r.PocketsAtA == Pockets.None ? null : r.PocketsAtA,
             r.PocketsAtB == Pockets.None ? null : r.PocketsAtB,
-            r.PocketsAtA != Pockets.None || r.PocketsAtB != Pockets.None ? r.PocketLength : null))],
+            r.PocketsAtA != Pockets.None || r.PocketsAtB != Pockets.None ? r.PocketLength : null,
+            r.SignAtA == JunctionSign.None ? null : r.SignAtA,
+            r.SignAtB == JunctionSign.None ? null : r.SignAtB))],
         [.. network.Signs.Values.Select(s => new SignDto(s.Id, s.RoadId, s.T, s.Forward, s.Limit))],
         [.. Personality.All.Select(t => new DriverDto(t, drivers[t].Enabled, drivers[t].Weight))]),
         Options);
@@ -51,10 +54,10 @@ public static class MapFile
         {
             throw new InvalidDataException($"Not a valid map file: {e.Message}", e);
         }
-        if (map is null || map.Nodes is null || map.Roads is null)
-            throw new InvalidDataException("Not a valid map file: missing nodes or roads.");
-        if (map.Format is not (>= 1 and <= Format))
-            throw new InvalidDataException($"Unsupported map format {map.Format} (this version reads formats 1 to {Format}).");
+        if (map is null || map.Nodes is null || map.Roads is null || map.Signs is null || map.Drivers is null)
+            throw new InvalidDataException("Not a valid map file: missing nodes, roads, signs or drivers.");
+        if (map.Format != Format)
+            throw new InvalidDataException($"Unsupported map format {map.Format} (this version reads format {Format}).");
 
         var network = new RoadNetwork();
         foreach (NodeDto n in map.Nodes)
@@ -77,15 +80,18 @@ public static class MapFile
             Require(r.PocketLength is null || InFeet(r.PocketLength.Value, RoadTypes.MinPocketFeet, RoadTypes.MaxPocketFeet), $"road {r.Id} has a bad pocket length");
             Require(r.PocketsAtA is null or (>= Pockets.None and <= (Pockets.Left | Pockets.Right))
                 && r.PocketsAtB is null or (>= Pockets.None and <= (Pockets.Left | Pockets.Right)), $"road {r.Id} has bad pockets");
+            Require((r.SignAtA is null || Enum.IsDefined(r.SignAtA.Value)) && (r.SignAtB is null || Enum.IsDefined(r.SignAtB.Value)), $"road {r.Id} has a bad stop or yield sign");
             var road = new Road(r.Id, r.A, r.B, new Vector2(r.CurveX, r.CurveY), r.Type, r.Width);
             road.OneWayLanes = r.OneWayLanes ?? road.OneWayLanes;
             road.BulbDiameter = r.BulbDiameter ?? road.BulbDiameter;
             road.PocketLength = r.PocketLength ?? road.PocketLength;
             // Pockets where they aren't allowed (the end isn't an intersection) are dropped by Normalize.
             (road.PocketsAtA, road.PocketsAtB) = (r.PocketsAtA ?? Pockets.None, r.PocketsAtB ?? Pockets.None);
+            (road.SignAtA, road.SignAtB) = (r.SignAtA ?? JunctionSign.None, r.SignAtB ?? JunctionSign.None); // likewise
+
             network.AddRoad(road);
         }
-        foreach (SignDto s in map.Signs ?? [])
+        foreach (SignDto s in map.Signs)
         {
             Require(s is not null && s.T is >= 0 and <= 1 && SpeedLimits.IsValid(s.Limit), "a sign has a bad position or limit");
             Require(s!.Id > 0 && !network.Signs.ContainsKey(s.Id), $"sign id {s.Id} is used twice or invalid");
@@ -94,13 +100,10 @@ public static class MapFile
         }
         network.Normalize();
 
-        TraitSettings drivers = TraitSettings.Default; // a trait missing from the file keeps its default
-        foreach (DriverDto d in map.Drivers ?? [])
-        {
+        foreach (DriverDto d in map.Drivers)
             Require(d is not null && Enum.IsDefined(d.Trait) && float.IsFinite(d.Weight) && d.Weight is >= 0 and <= 100, "a driver setting has a bad trait or weight");
-            drivers = drivers.With(d!.Trait, new(d.Enabled, d.Weight));
-        }
-        return (network, drivers);
+        Require(map.Drivers.Select(d => d.Trait).Order().SequenceEqual(Personality.All), "the driver settings need each trait once");
+        return (network, new TraitSettings(Personality.All.Select(t => map.Drivers.Single(d => d.Trait == t)).Select(d => new TraitSetting(d.Enabled, d.Weight))));
     }
 
     static bool InFeet(float meters, float min, float max) =>

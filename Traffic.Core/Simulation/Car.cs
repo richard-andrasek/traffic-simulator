@@ -2,7 +2,8 @@ using System.Numerics;
 
 namespace Traffic.Core;
 
-public enum CarActivity { Driving, Following, SlowingForTurn, SlowingForCurve, Yielding, WaitingForRoom, WaitingToExit, ChangingLane, WaitingToMerge, Hesitating }
+public enum CarActivity { Driving, Following, SlowingForTurn, SlowingForCurve, Yielding, WaitingForRoom, WaitingToExit, ChangingLane, WaitingToMerge, Hesitating,
+                          StoppingAtSign, WaitingForGap }
 
 /// <summary>One car, with its own specs and driver.</summary>
 public sealed class Car(int id, int origin, float limit, float hue, CarSpecs specs, Traits traits)
@@ -91,6 +92,15 @@ public sealed class Car(int id, int origin, float limit, float hue, CarSpecs spe
     internal double BlankUntil { get; set; }
     internal (int Side, double Since)? WantChange { get; set; }
     internal double? ClearSince { get; set; }
+
+    /// <summary>At the junction ahead (all cleared on committing): the stop is done, the gap misjudgment rolled for it,
+    /// and whether the driver has rolled to pull into the box to wait for an oncoming gap.</summary>
+    internal bool StopDone { get; set; }
+    internal float? GapJudgement { get; set; }
+    internal bool PullInRolled { get; set; }
+
+    /// <summary>Distance along its left-turn connector where it waits for an oncoming gap, if it pulled in.</summary>
+    internal float? WaitInBoxAt { get; set; }
 
     /// <summary>The intersection connector this car has rolled its turn mistakes for; sudden braking starts this far
     /// from the line (negative: none) and lasts until BrakeUntil.</summary>

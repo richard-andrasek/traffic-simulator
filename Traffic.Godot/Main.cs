@@ -20,6 +20,7 @@ public partial class Main : Node2D
         GetNode<SelectTool>("SelectTool").Init(this);
         GetNode<DrawRoadTool>("DrawRoadTool").Init(this);
         GetNode<SignTool>("SignTool").Init(this);
+        GetNode<JunctionSignTool>("JunctionSignTool").Init(this);
         GetNode<CarsView>("Cars").Init(this);
         GetNode<LeftToolbar>("UI/Layout/Middle/LeftToolbar").Init(this);
         topBar = GetNode<TopBar>("UI/Layout/TopBar");

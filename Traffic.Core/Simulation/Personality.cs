@@ -52,7 +52,8 @@ public sealed record DriverParams(
     float SpeedFactor, float SpeedSwing, float TimeGap, float MinGap, float MaxAcceleration, float ComfortableBraking, float MaxBraking,
     float Politeness, float Threshold, float KeepRightBias, float PassRightShare, float SafeBraking, float UrgencyDistance,
     float SecondsBetweenChanges, float LaneChangeHold,
-    float ReactionTime, float MissSignChance, float SameTimeSeconds, float Hesitation, float LetInChance, float Weave);
+    float ReactionTime, float MissSignChance, float SameTimeSeconds, float Hesitation, float LetInChance, float Weave,
+    float GapFactor, float GapError, float StopSpeed, float StopPause);
 
 /// <summary>Drawing scores from the Driver… settings, and turning scores into driving parameters.</summary>
 public static class Personality
@@ -110,7 +111,8 @@ public static class Personality
     public static float EffectiveAggression(Traits traits, float frustration) =>
         MathF.Min(1, traits[Trait.Aggression] / 100 + 0.5f * traits[Trait.Impatience] / 100 * frustration);
 
-    /// <summary>The table of MILESTONE_5 section 4.4. Every value is a straight line in the scores (read as 0–1).</summary>
+    /// <summary>The tables of MILESTONE_5 section 4.4 and MILESTONE_6 section 4.6. Every value is a straight line in
+    /// the scores (read as 0–1).</summary>
     public static DriverParams Params(Traits traits, CarSpecs car, float frustration)
     {
         float aggression = EffectiveAggression(traits, frustration);
@@ -140,6 +142,47 @@ public static class Personality
             SameTimeSeconds: 2 * (1 - inconsideration),
             Hesitation: reaction + 2 * indecision,
             LetInChance: (1 - inconsideration) * (1 - 0.5f * aggression),
-            Weave: Units.FeetToMeters(MathF.Min(4, 4 * intoxication + 0.8f * distraction + 0.4f * slow)));
+            Weave: Units.FeetToMeters(MathF.Min(4, 4 * intoxication + 0.8f * distraction + 0.4f * slow)),
+            GapFactor: MathF.Max(0.6f, 1 - 0.4f * aggression + 0.3f * inexperience + 0.2f * slow),
+            GapError: 0.4f * intoxication,
+            StopSpeed: Units.MphToMetersPerSecond(MathF.Min(12, 0.5f + 3 * aggression + 3 * intoxication + 20 * MathF.Max(0, rules - 0.5f))),
+            StopPause: MathF.Max(0.3f, reaction + 2 * indecision + inexperience - 0.5f * aggression));
+    }
+
+    public const float HighWordAt = 60, LowWordAt = 10; // MILESTONE_6_A: scores in between get no word (Richard, 2026-12-20)
+    const int MostAdjectives = 3;
+
+    /// <summary>Each trait's adjective for a high and a low score (null: none). Inexperience and unfamiliarity are nouns.</summary>
+    static readonly (Trait Trait, string High, string? Low)[] Adjectives =
+    [
+        (Trait.Aggression, "angry", "calm"), (Trait.Inconsideration, "rude", "polite"), (Trait.RuleBreaking, "reckless", null),
+        (Trait.Distraction, "texting", null), (Trait.Intoxication, "drunk", null), (Trait.Impatience, "impatient", "patient"),
+        (Trait.Indecision, "hesitant", null), (Trait.SlowReaction, "sleepy", null),
+    ];
+
+    /// <summary>MILESTONE_6_A: the driver in a few words ("Drunk, patient teen"), or "-". Adjectives go most extreme
+    /// first (furthest past their cut-off), at most three; a trait that is off says nothing.</summary>
+    public static string Describe(Traits traits, TraitSettings settings)
+    {
+        float? Score(Trait trait) => settings[trait].Enabled ? traits[trait] : null;
+        var adjectives = new List<(float Extremity, string Word)>();
+        foreach (var (trait, high, low) in Adjectives)
+        {
+            if (Score(trait) is not float s)
+                continue;
+            if (s >= HighWordAt)
+                adjectives.Add((s - HighWordAt, high));
+            else if (low is not null && s <= LowWordAt)
+                adjectives.Add((LowWordAt - s, low));
+            else if (trait == Trait.Intoxication && s > LowWordAt)
+                adjectives.Add((s - LowWordAt, "tipsy"));
+        }
+        bool teen = Score(Trait.Inexperience) >= HighWordAt, tourist = Score(Trait.Unfamiliarity) > LowWordAt;
+        if (teen && tourist)
+            adjectives.Add((traits[Trait.Unfamiliarity] - LowWordAt, "lost"));
+        string list = string.Join(", ", adjectives.OrderByDescending(a => a.Extremity).Take(MostAdjectives).Select(a => a.Word));
+        string? noun = teen ? "teen" : tourist ? "tourist" : null;
+        string phrase = noun is null ? list : list == "" ? noun : $"{list} {noun}";
+        return phrase == "" ? "-" : char.ToUpper(phrase[0]) + phrase[1..];
     }
 }

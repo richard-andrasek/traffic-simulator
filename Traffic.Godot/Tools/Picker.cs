@@ -18,7 +18,8 @@ public static class Picker
     const float AngleSnapDegrees = 15;
     const float SamePointMeters = 0.05f; // a cursor this close to the start has no direction of its own
 
-    /// <summary>Priority: the selected road's Curve point, then Nodes, signs, cars (when given), then roads.</summary>
+    /// <summary>Priority: the selected road's Curve point, then Nodes, signs (a stop or yield sign picks its Node),
+    /// cars (when given), then roads.</summary>
     public static Pick At(RoadNetwork network, int? selectedRoad, Vector2 world, float pixelsPerMeter, IReadOnlyList<Car>? cars = null)
     {
         CoreVector point = world.ToCore();
@@ -34,6 +35,10 @@ public static class Picker
         var sign = network.Signs.Values.MinBy(s => CoreVector.Distance(SignPosition(network, s), point));
         if (sign is not null && CoreVector.Distance(SignPosition(network, sign), point) < SignPickRadiusPixels / pixelsPerMeter)
             return new(PickKind.Sign, sign.Id);
+        foreach (Road road in network.Roads.Values)
+            foreach (int end in new[] { road.NodeA, road.NodeB })
+                if (road.SignInto(end) != JunctionSign.None && CoreVector.Distance(JunctionSignPosition(network, road.Id, end), point) < SignPickRadiusPixels / pixelsPerMeter)
+                    return new(PickKind.Node, end);
 
         float slack = CarPickSlackPixels / pixelsPerMeter;
         foreach (Car car in cars ?? [])
@@ -94,6 +99,15 @@ public static class Picker
         RoadCurve curve = network.CurveOf(roadId);
         float side = (network.Roads[roadId].Width / 2 + Units.FeetToMeters(SignOffsetFeet)) * (forward ? 1 : -1);
         return curve.PointAt(t) + side * curve.RightNormal(t);
+    }
+
+    /// <summary>Where a stop or yield sign on the approach of a road into a Node stands: on the right, just before the line.</summary>
+    public static CoreVector JunctionSignPosition(RoadNetwork network, int roadId, int nodeId)
+    {
+        RoadCurve curve = network.CurveOf(roadId);
+        float length = curve.Length, back = Math.Min(network.JoinRadius(nodeId) + RoadsView.SignSize, length / 2);
+        bool intoB = network.Roads[roadId].NodeB == nodeId;
+        return SignPosition(network, roadId, curve.TAt(intoB ? length - back : back), intoB);
     }
 
     /// <summary>For placing a sign from a click on a road: right of the centerline (A → B) means the Forward direction.</summary>

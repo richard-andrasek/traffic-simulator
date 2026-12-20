@@ -97,4 +97,57 @@ public class PersonalityTests
             Assert.InRange(Units.MetersPerSecondToMph(c.TopSpeed), 94.9f, 155.1f);
         }
     }
+
+    [Fact]
+    public void JunctionColumnsAtTheEnds()
+    {
+        DriverParams perfect = Personality.Params(AllAt(0), CarSpecs.Typical, 0), worst = Personality.Params(AllAt(100), CarSpecs.Typical, 0);
+        Assert.Equal((1f, 0f), (perfect.GapFactor, perfect.GapError));
+        Assert.Equal(0.5f, Units.MetersPerSecondToMph(perfect.StopSpeed), 3);
+        Assert.Equal(perfect.ReactionTime, perfect.StopPause, 3);
+        Assert.Equal((1.1f, 0.4f), (worst.GapFactor, worst.GapError));
+        Assert.Equal(12, Units.MetersPerSecondToMph(worst.StopSpeed), 3); // 0.5 + 3 + 3 + 10 = 16.5, capped
+        var bold = Personality.Params(new Traits(Personality.All.Select(t => t == Trait.Aggression ? 100f : 0f)), CarSpecs.Typical, 0);
+        Assert.Equal((0.6f, 0.3f), (bold.GapFactor, bold.StopPause));        // both at their floors
+    }
+
+    [Fact]
+    public void ADefaultDriverNeedsTheBaseGapAndStopsAtAboutOneAndAHalfMph()
+    {
+        Assert.Equal(1.0f, TestMaps.AverageDriver.GapFactor, 1);
+        Assert.InRange(Units.MetersPerSecondToMph(TestMaps.AverageDriver.StopSpeed), 1.3f, 1.6f);
+        Assert.InRange(TestMaps.AverageDriver.StopPause, 1.5f, 1.8f);
+    }
+
+    /// <summary>A driver with no word (scores 30, sober, familiar) except for the scores given.</summary>
+    static Traits Driver(params (Trait Trait, float Score)[] scores)
+    {
+        var given = scores.ToDictionary(s => s.Trait, s => s.Score);
+        return new(Personality.All.Select(t => given.GetValueOrDefault(t, Personality.EitherOr.Contains(t) ? 0f : 30f)));
+    }
+
+    static string Describe(params (Trait Trait, float Score)[] scores) => Personality.Describe(Driver(scores), TraitSettings.Default);
+
+    [Fact]
+    public void ExtremeScoresGetWords()
+    {
+        Assert.Equal("Drunk, patient teen", Describe((Trait.Intoxication, 86), (Trait.Inexperience, 71), (Trait.Impatience, 5)));
+        Assert.Equal("Angry, texting", Describe((Trait.Aggression, 80), (Trait.Distraction, 70)));
+        Assert.Equal("Polite", Describe((Trait.Inconsideration, 3)));
+        Assert.Equal("Tourist", Describe((Trait.Unfamiliarity, 60)));
+        Assert.Equal("Tipsy", Describe((Trait.Intoxication, 30)));
+        Assert.Equal("-", Describe((Trait.Aggression, 11), (Trait.Distraction, 59), (Trait.Intoxication, 0), (Trait.Unfamiliarity, 0)));
+    }
+
+    [Fact]
+    public void AtMostThreeAdjectivesMostExtremeFirstAndTeenBeatsTourist()
+    {
+        Assert.Equal("Reckless, angry, rude teen", Describe((Trait.RuleBreaking, 95), (Trait.Aggression, 90), (Trait.Inconsideration, 85),
+            (Trait.Distraction, 61), (Trait.Inexperience, 70)));
+        Assert.Equal("Lost teen", Describe((Trait.Inexperience, 70), (Trait.Unfamiliarity, 50)));
+    }
+
+    [Fact]
+    public void ATraitThatIsOffSaysNothing() =>
+        Assert.Equal("-", Personality.Describe(Driver((Trait.Aggression, 0)), TraitSettings.Default.With(Trait.Aggression, new(false, 30))));
 }

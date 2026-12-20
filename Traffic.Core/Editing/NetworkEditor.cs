@@ -59,13 +59,17 @@ public static class NetworkEditor
         return refusal;
     }
 
+    /// <summary>A road joining an all-way stop at either end gets a stop sign there too, so it stays all-way.</summary>
     static List<int> AddChain(RoadNetwork trial, int start, int finish, RoadType type)
     {
+        var allWay = new[] { start, finish }.Where(trial.IsAllWayStop).ToList();
         List<int> chain = [start, .. SplitCrossings(trial, start, finish), finish];
         for (int i = 1; i < chain.Count; i++)
         {
             Vector2 a = trial.Nodes[chain[i - 1]].Position, b = trial.Nodes[chain[i]].Position;
-            trial.AddRoad(chain[i - 1], chain[i], (a + b) / 2, type, RoadTypes.DefaultWidth(type));
+            Road road = trial.AddRoad(chain[i - 1], chain[i], (a + b) / 2, type, RoadTypes.DefaultWidth(type));
+            foreach (int node in allWay.Where(n => n == road.NodeA || n == road.NodeB))
+                road.SetSignInto(node, JunctionSign.Stop); // Normalize drops it if a one-way road leaves there
         }
         return chain;
     }
@@ -159,8 +163,8 @@ public static class NetworkEditor
         return [];
     });
 
-    /// <summary>One-way roads: drive the other way. Same id and shape; pockets swap ends; signs keep their spot
-    /// and keep applying to the road's traffic.</summary>
+    /// <summary>One-way roads: drive the other way. Same id and shape; pockets swap ends; speed signs keep their spot
+    /// and keep applying to the road's traffic; a stop or yield sign moves to the end it now drives into.</summary>
     public static string? ReverseRoad(RoadNetwork network, int roadId) => Apply(network, trial =>
     {
         Road road = GetRoad(trial, roadId);
@@ -240,6 +244,36 @@ public static class NetworkEditor
                 throw new Refused("Can't delete an intersection; delete a road instead");
         }
     });
+
+    /// <summary>A stop or yield sign (or None) on the approach of one road into a Node.</summary>
+    public static string? SetJunctionSign(RoadNetwork network, int roadId, int nodeId, JunctionSign sign) => Apply(network, trial =>
+    {
+        Road road = GetRoad(trial, roadId);
+        GetNode(trial, nodeId);
+        if (nodeId != road.NodeA && nodeId != road.NodeB)
+            throw new Refused("That Node isn't an end of this road");
+        CheckTakesSigns(trial, nodeId);
+        if (!road.DrivesInto(nodeId))
+            throw new Refused("That road's traffic doesn't drive into this Node");
+        road.SetSignInto(nodeId, sign);
+        return [];
+    });
+
+    /// <summary>The same sign (or None) on every approach into a Node: All-way stop, Clear signs.</summary>
+    public static string? SetAllApproaches(RoadNetwork network, int nodeId, JunctionSign sign) => Apply(network, trial =>
+    {
+        GetNode(trial, nodeId);
+        CheckTakesSigns(trial, nodeId);
+        foreach (Road road in trial.ApproachesTo(nodeId))
+            road.SetSignInto(nodeId, sign);
+        return [];
+    });
+
+    static void CheckTakesSigns(RoadNetwork net, int nodeId)
+    {
+        if (!net.TakesJunctionSigns(nodeId))
+            throw new Refused("Stop and yield signs only go at intersections, joints and merges");
+    }
 
     public static string? AddSign(RoadNetwork network, int roadId, float t, bool forward, float limit, out int signId)
     {
@@ -453,6 +487,7 @@ public static class NetworkEditor
         int a = net.AddRoadLike(road, road.NodeA, node, first.CurvePoint).Id;
         int b = net.AddRoadLike(road, node, road.NodeB, second.CurvePoint).Id;
         (net.Roads[a].PocketsAtB, net.Roads[b].PocketsAtA) = (Pockets.None, Pockets.None);
+        (net.Roads[a].SignAtB, net.Roads[b].SignAtA) = (JunctionSign.None, JunctionSign.None);
         // Exact: t maps to t / s on the first half and (t − s) / (1 − s) on the second.
         float s = Math.Clamp(t, 0, 1);
         foreach (SpeedSign sign in signs)
@@ -462,7 +497,7 @@ public static class NetworkEditor
 
     /// <summary>One road from far end to far end through the middle (by length) of the old two-road path, with the
     /// longer road's properties. A one-way result drives the way the longer road's traffic did. Each far end keeps
-    /// its pockets.</summary>
+    /// its pockets and stop or yield sign.</summary>
     static int[] Merge(RoadNetwork net, int nodeId, int roadId1, int roadId2)
     {
         Road r1 = net.Roads[roadId1], r2 = net.Roads[roadId2];
@@ -487,6 +522,8 @@ public static class NetworkEditor
             (far1, far2) = (far2, far1);
         Road merged = net.AddRoadLike(keep, far1, far2, middle);
         (merged.PocketsAtA, merged.PocketsAtB) = (PocketsAt(r1, r2, far1), PocketsAt(r1, r2, far2));
+        (merged.SignAtA, merged.SignAtB) = ((JunctionSign)Math.Max((int)r1.SignInto(far1), (int)r2.SignInto(far1)),
+            (JunctionSign)Math.Max((int)r1.SignInto(far2), (int)r2.SignInto(far2)));
         RoadCurve mergedCurve = net.CurveOf(merged.Id);
         foreach (var (sign, point, heading) in signs)
         {

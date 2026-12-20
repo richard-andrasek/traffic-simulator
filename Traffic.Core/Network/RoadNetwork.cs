@@ -35,6 +35,19 @@ public sealed class RoadNetwork
         return leadingIn == 1 || leadingIn == at.Count - 1 ? NodeKind.Flow : NodeKind.Intersection;
     }
 
+    /// <summary>Where stop and yield signs can go: intersections, joints and merges, not road ends or diverges.</summary>
+    public bool TakesJunctionSigns(int nodeId)
+    {
+        var at = RoadsAt(nodeId);
+        return at.Count >= 2 && !(at.Count >= 3 && KindOf(nodeId) == NodeKind.Flow && at.Count(id => roads[id].NodeB == nodeId) == 1);
+    }
+
+    /// <summary>The roads that drive into the Node: its approaches.</summary>
+    public IEnumerable<Road> ApproachesTo(int nodeId) => RoadsAt(nodeId).Select(id => roads[id]).Where(r => r.DrivesInto(nodeId));
+
+    /// <summary>Every approach has a stop sign.</summary>
+    public bool IsAllWayStop(int nodeId) => TakesJunctionSigns(nodeId) && ApproachesTo(nodeId).ToList() is { Count: > 0 } a && a.All(r => r.SignInto(nodeId) == JunctionSign.Stop);
+
     public RoadCurve CurveOf(int roadId)
     {
         Road road = roads[roadId];
@@ -137,7 +150,8 @@ public sealed class RoadNetwork
 
     /// <summary>After every edit and load. Road ends get default values if they have none (a cul-de-sac's bulb end
     /// the cul-de-sac ones); other Nodes lose theirs. Pockets only stay on ends that are intersections and that the
-    /// road type allows. One-way roads only keep signs for their own direction.</summary>
+    /// road type allows; stop and yield signs only on approaches into Nodes that take them. One-way roads only keep
+    /// speed signs for their own direction.</summary>
     internal void Normalize()
     {
         foreach (Node node in nodes.Values)
@@ -147,6 +161,9 @@ public sealed class RoadNetwork
         {
             road.PocketsAtA = Allowed(road, road.NodeA, road.PocketsAtA);
             road.PocketsAtB = Allowed(road, road.NodeB, road.PocketsAtB);
+            foreach (int end in new[] { road.NodeA, road.NodeB })
+                if (!TakesJunctionSigns(end) || !road.DrivesInto(end))
+                    road.SetSignInto(end, JunctionSign.None);
         }
         foreach (SpeedSign sign in signs.Values.Where(s => !s.Forward && roads[s.RoadId].Type == RoadType.OneWay).ToList())
             signs.Remove(sign.Id);

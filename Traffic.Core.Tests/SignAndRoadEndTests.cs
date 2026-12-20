@@ -88,9 +88,10 @@ public class SignAndRoadEndTests
     }
 
     [Fact]
-    public void FormatOneLoadsWithDefaults()
+    public void RoadEndsWithoutValuesGetDefaults()
     {
-        const string json = """{"format":1,"nodes":[{"id":1,"x":0,"y":0,"elevation":0},{"id":2,"x":30,"y":0,"elevation":0}],"roads":[{"id":1,"a":1,"b":2,"curveX":15,"curveY":0,"type":"SingleLane","width":7}]}""";
+        string drivers = string.Join(",", Personality.All.Select(t => $$"""{"trait":"{{t}}","enabled":true,"weight":10}"""));
+        string json = $$"""{"format":1,"nodes":[{"id":1,"x":0,"y":0,"elevation":0},{"id":2,"x":30,"y":0,"elevation":0}],"roads":[{"id":1,"a":1,"b":2,"curveX":15,"curveY":0,"type":"SingleLane","width":7}],"signs":[],"drivers":[{{drivers}}]}""";
         var net = MapFile.Load(new MemoryStream(Encoding.UTF8.GetBytes(json))).Network;
         Assert.All(net.Nodes.Values, n => Assert.Equal(RoadEnd.Default, n.End));
         Assert.Empty(net.Signs);

@@ -4,8 +4,8 @@ namespace Traffic.Core;
 
 public enum MarkingColor { White, Yellow }
 
-/// <summary>One solid painted line; a dashed line is many short ones.</summary>
-public sealed record Marking(Vector2[] Points, MarkingColor Color);
+/// <summary>One solid painted line (meters wide); a dashed line is many short ones.</summary>
+public sealed record Marking(Vector2[] Points, MarkingColor Color, float Width = MarkingLayout.LineWidth);
 
 /// <summary>Pavement beyond a road's own width: a strip along a line (a turn pocket) or a disc (a cul-de-sac bulb).</summary>
 public sealed record PavementStrip(Vector2[] Line, float Width);
@@ -24,6 +24,9 @@ public static class MarkingLayout
     const float EdgeLineInset = 2 * Units.MetersPerFoot;         // 2 ft of asphalt outside each edge line
     const float OneWayArrowSpacing = 200 * Units.MetersPerFoot;
     const float PocketArrowBack = 20 * Units.MetersPerFoot;      // from the stop line
+    const float StopBarWidth = 1 * Units.MetersPerFoot;
+    const float StopBarBack = 2 * Units.MetersPerFoot;           // from the end of the lanes
+    const float YieldDash = 2 * Units.MetersPerFoot;
 
     /// <summary>
     /// Per road type: single lane and cul-de-sac a dashed yellow center; two lane a double solid yellow center; one-way a
@@ -71,7 +74,36 @@ public static class MarkingLayout
             float outward = (pocket.Pocket == Pockets.Right ? 1 : -1) * (LaneWidth(network, pocket) / 2 - EdgeLineInset);
             markings.Add(new(Shift(pocket, outward), pocket.Pocket == Pockets.Right ? MarkingColor.White : MarkingColor.Yellow));
         }
+        StopBars(network, markings);
         return markings;
+    }
+
+    /// <summary>A solid white bar across a stop approach's lanes, a dashed one across a yield approach's.</summary>
+    static void StopBars(RoadNetwork network, List<Marking> markings)
+    {
+        if (!network.Roads.Values.Any(r => r.SignAtA != JunctionSign.None || r.SignAtB != JunctionSign.None))
+            return;
+        LaneGraph graph = LaneGraph.Build(network);
+        foreach (Road road in network.Roads.Values)
+            foreach (int node in new[] { road.NodeA, road.NodeB })
+            {
+                JunctionSign sign = road.SignInto(node);
+                var lanes = graph.LanesOf(LaneGraph.In(network, road.Id, node));
+                if (sign == JunctionSign.None || lanes.Count == 0)
+                    continue;
+                float half = LaneWidth(network, lanes[0]) / 2;
+                Vector2 Edge(Lane lane, float side)
+                {
+                    var (point, direction) = lane.At(lane.Length - StopBarBack);
+                    return point + side * half * new Vector2(-direction.Y, direction.X);
+                }
+                Vector2 from = Edge(lanes[0], -1), to = Edge(lanes[^1], 1), across = to - from;
+                if (sign == JunctionSign.Stop)
+                    markings.Add(new([from, to], MarkingColor.White, StopBarWidth));
+                else
+                    for (float d = 0; d < across.Length(); d += 2 * YieldDash)
+                        markings.Add(new([from + across * (d / across.Length()), from + across * (MathF.Min(d + YieldDash, across.Length()) / across.Length())], MarkingColor.White, StopBarWidth));
+            }
     }
 
     /// <summary>Pocket lanes, which widen the pavement beyond the road's width.</summary>

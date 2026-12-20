@@ -68,21 +68,52 @@ public class MapFileTests
     }
 
     [Fact]
-    public void OlderFilesGetTheDefaultDrivers()
+    public void JunctionSignsRoundTrip()
     {
-        var loaded = MapFile.Load(new MemoryStream(Encoding.UTF8.GetBytes("""{"format":3,"nodes":[],"roads":[]}"""))).Drivers;
-        Assert.All(Personality.All, t => Assert.Equal(TraitSettings.Default[t], loaded[t]));
+        var net = TestMaps.Cross();
+        int center = TestMaps.NodeAt(net, 0, 0);
+        int[] roads = [.. net.RoadsAt(center)];
+        Assert.Null(NetworkEditor.SetJunctionSign(net, roads[0], center, JunctionSign.Stop));
+        Assert.Null(NetworkEditor.SetJunctionSign(net, roads[1], center, JunctionSign.Yield));
+
+        var stream = new MemoryStream();
+        MapFile.Save(net, TraitSettings.Default, stream);
+        var loaded = MapFile.Load(new MemoryStream(stream.ToArray())).Network;
+        Assert.All(net.Roads.Values, r => Assert.Equal((r.SignAtA, r.SignAtB), (loaded.Roads[r.Id].SignAtA, loaded.Roads[r.Id].SignAtB)));
+        Assert.Matches("\"signAt[AB]\": \"Stop\"", Encoding.UTF8.GetString(stream.ToArray()));
     }
 
+    /// <summary>A valid format-1 file around the given nodes and roads (`$` stands for one setting per trait).</summary>
+    static string File(string nodesAndRoads, string drivers = "[$]") =>
+        "{\"format\":1," + nodesAndRoads + ",\"signs\":[],\"drivers\":" + drivers.Replace("$",
+            string.Join(",", Personality.All.Select(t => $"{{\"trait\":\"{t}\",\"enabled\":true,\"weight\":10}}"))) + "}";
+
+    const string TwoNodes = """ "nodes":[{"id":1,"x":0,"y":0,"elevation":0},{"id":2,"x":9,"y":0,"elevation":0}]""";
+
+    [Fact]
+    public void AMinimalFileLoads() => MapFile.Load(new MemoryStream(Encoding.UTF8.GetBytes(File(TwoNodes + """,  "roads":[{"id":1,"a":1,"b":2,"curveX":4,"curveY":0,"type":"SingleLane","width":7}]"""))));
+
     [Theory]
-    [InlineData("""{"format":4,"nodes":[],"roads":[],"drivers":[{"trait":"Grumpiness","enabled":true,"weight":10}]}""")]
-    [InlineData("""{"format":4,"nodes":[],"roads":[],"drivers":[{"trait":"Aggression","enabled":true,"weight":150}]}""")]
-    [InlineData("""{"format":3,"nodes":[{"id":1,"x":0,"y":0,"elevation":0},{"id":2,"x":9,"y":0,"elevation":0}],"roads":[{"id":1,"a":1,"b":2,"curveX":4,"curveY":0,"type":"OneWay","width":18,"oneWayLanes":5}]}""")]
-    [InlineData("""{"format":3,"nodes":[{"id":1,"x":0,"y":0,"elevation":0},{"id":2,"x":9,"y":0,"elevation":0}],"roads":[{"id":1,"a":1,"b":2,"curveX":4,"curveY":0,"type":"OneWay","width":7,"pocketsAtA":"Middle"}]}""")]
-    [InlineData("""{"format":1,"nodes":[{"id":1,"x":0,"y":0,"elevation":0}],"roads":[{"id":1,"a":1,"b":2,"curveX":0,"curveY":0,"type":"SingleLane","width":7}]}""")]
-    [InlineData("""{"format":99,"nodes":[],"roads":[]}""")]
+    [InlineData(TwoNodes + """,  "roads":[{"id":1,"a":1,"b":2,"curveX":4,"curveY":0,"type":"OneWay","width":18,"oneWayLanes":5}]""")]
+    [InlineData(TwoNodes + """,  "roads":[{"id":1,"a":1,"b":2,"curveX":4,"curveY":0,"type":"OneWay","width":7,"pocketsAtA":"Middle"}]""")]
+    [InlineData(TwoNodes + """,  "roads":[{"id":1,"a":1,"b":2,"curveX":4,"curveY":0,"type":"SingleLane","width":7,"signAtB":"Halt"}]""")]
+    [InlineData(""" "nodes":[{"id":1,"x":0,"y":0,"elevation":0}],"roads":[{"id":1,"a":1,"b":2,"curveX":0,"curveY":0,"type":"SingleLane","width":7}]""")]
+    [InlineData(TwoNodes + """,  "roads":[{"id":1,"a":1,"b":2,"curveX":0,"curveY":0,"type":"Spaceway","width":7}]""")]
+    public void BadFilesThrowInvalidData(string nodesAndRoads) =>
+        Assert.Throws<InvalidDataException>(() => MapFile.Load(new MemoryStream(Encoding.UTF8.GetBytes(File(nodesAndRoads)))));
+
+    [Theory]
+    [InlineData("""{"format":2,"nodes":[],"roads":[],"signs":[],"drivers":[]}""")]
+    [InlineData("""{"format":4,"nodes":[],"roads":[]}""")]
     [InlineData("""{"format":1,"nodes":[],"roads":[],""")]
-    [InlineData("""{"format":1,"nodes":[{"id":1,"x":0,"y":0,"elevation":0},{"id":2,"x":9,"y":0,"elevation":0}],"roads":[{"id":1,"a":1,"b":2,"curveX":0,"curveY":0,"type":"Spaceway","width":7}]}""")]
-    public void BadFilesThrowInvalidData(string json) =>
+    [InlineData("""{"format":1,"nodes":[],"roads":[],"signs":[]}""")]
+    [InlineData("""{"format":1,"nodes":[],"roads":[],"signs":[],"drivers":[{"trait":"Aggression","enabled":true,"weight":10}]}""")]
+    public void OtherFormatsAndBadDriversThrowInvalidData(string json) =>
         Assert.Throws<InvalidDataException>(() => MapFile.Load(new MemoryStream(Encoding.UTF8.GetBytes(json))));
+
+    [Theory]
+    [InlineData("""[{"trait":"Grumpiness","enabled":true,"weight":10}, $]""")]
+    [InlineData("""[{"trait":"Aggression","enabled":true,"weight":150}]""")]
+    public void BadDriverSettingsThrowInvalidData(string drivers) =>
+        Assert.Throws<InvalidDataException>(() => MapFile.Load(new MemoryStream(Encoding.UTF8.GetBytes(File(""" "nodes":[],"roads":[]""", drivers)))));
 }

@@ -137,6 +137,9 @@ public sealed class Connector(int id, int nodeId, LaneId from, LaneId to, Vector
     /// <summary>At a merge, sharing its exit lane with a connector from another road: the side road yields.</summary>
     public bool Merging { get; internal set; }
 
+    /// <summary>The stop or yield sign on its approach (MILESTONE_6 section 4.1).</summary>
+    public JunctionSign Sign { get; internal set; }
+
     /// <summary>Fastest comfortable speed through it, m/s (infinity when nothing limits it).</summary>
     public float MaxSpeed { get; internal set; }
 }
@@ -161,6 +164,9 @@ public sealed class LaneGraph
     readonly Dictionary<int, List<Connector>> atNode = [];
     readonly Dictionary<(int, int), Priority> conflicts = [];
     readonly Dictionary<int, List<Connector>> conflictsOf = [];
+    readonly Dictionary<(int, int), float> meets = [];
+    readonly HashSet<(int, int)> oppositeLeft = [];
+    readonly Dictionary<LaneId, List<Connector>> into = [];
     int nextConnectorId = 1;
 
     public IReadOnlyDictionary<LaneId, Lane> Lanes => lanes;
@@ -177,6 +183,9 @@ public sealed class LaneGraph
 
     public IReadOnlyList<Connector> From(LaneId lane) => from.TryGetValue(lane, out var list) ? list : [];
 
+    /// <summary>Connectors that lead into a lane, for looking upstream.</summary>
+    public IReadOnlyList<Connector> Into(LaneId lane) => into.TryGetValue(lane, out var list) ? list : [];
+
     /// <summary>Links reachable from the end of this one.</summary>
     public IEnumerable<LinkId> NextLinks(LinkId link) => LanesOf(link).SelectMany(l => From(l.Id)).Select(c => c.To.Link).Distinct();
 
@@ -190,6 +199,12 @@ public sealed class LaneGraph
     public IReadOnlyList<Connector> ConflictsOf(Connector connector) => conflictsOf.TryGetValue(connector.Id, out var list) ? list : [];
 
     public Priority Who(Connector a, Connector b) => conflicts.TryGetValue((a.Id, b.Id), out Priority p) ? p : Priority.Equal;
+
+    /// <summary>Distance along `a` to where it first meets conflicting connector `b` (its end if they only share an exit lane).</summary>
+    public float MeetAlong(Connector a, Connector b) => meets.TryGetValue((a.Id, b.Id), out float d) ? d : a.Length;
+
+    /// <summary>`a` turns left across `b`, which comes from the opposite approach and doesn't turn left.</summary>
+    public bool OppositeLeft(Connector a, Connector b) => oppositeLeft.Contains((a.Id, b.Id));
 
     /// <summary>
     /// The segments a car in `lane` drives if it stays in its lane: the lane, then the connector into links[index + 1]
@@ -311,7 +326,8 @@ public sealed class LaneGraph
         var ins = roads.Select(r => In(network, r, nodeId)).Where(links.ContainsKey).ToList();
         var outs = roads.Select(r => Out(network, r, nodeId)).Where(links.ContainsKey).ToList();
         var list = atNode[nodeId] = [];
-        switch (network.KindOf(nodeId))
+        NodeKind kind = network.KindOf(nodeId);
+        switch (kind)
         {
             case NodeKind.Intersection:
                 foreach (LinkId i in ins)
@@ -331,6 +347,13 @@ public sealed class LaneGraph
                 AddDiverge(network, nodeId, ins[0], outs, list);
                 break;
         }
+        foreach (Connector c in list)
+            c.Sign = network.Roads[c.From.RoadId].SignInto(nodeId);
+        // Uncontrolled intersections cap everyone; with signs, only the signed approaches (priority roads keep road speed).
+        bool signed = list.Any(c => c.Sign != JunctionSign.None);
+        if (kind == NodeKind.Intersection)
+            foreach (Connector c in list.Where(c => !signed || c.Sign != JunctionSign.None))
+                c.MaxSpeed = MathF.Min(c.MaxSpeed, Units.MphToMetersPerSecond(UncontrolledSpeedMph));
     }
 
     /// <summary>Signed angle turned going from road `a` into the Node and out along road `b` (y-down: positive is right).</summary>
@@ -435,6 +458,9 @@ public sealed class LaneGraph
         if (!from.TryGetValue(c.From, out var fromList))
             from[c.From] = fromList = [];
         fromList.Add(c);
+        if (!into.TryGetValue(c.To, out var intoList))
+            into[c.To] = intoList = [];
+        intoList.Add(c);
         return c;
     }
 
@@ -455,8 +481,7 @@ public sealed class LaneGraph
         var connector = new Connector(id, nodeId, inLane.Id, outLane.Id, points, turn, atIntersection);
         float angle = MathF.Abs(MathF.Atan2(Polyline.Cross(d0, d1), Vector2.Dot(d0, d1)));
         float radius = angle > 1e-3f ? connector.Length / angle : float.PositiveInfinity;
-        connector.MaxSpeed = MathF.Min(MathF.Sqrt(LateralAccel * radius),
-            atIntersection ? Units.MphToMetersPerSecond(UncontrolledSpeedMph) : float.PositiveInfinity);
+        connector.MaxSpeed = MathF.Sqrt(LateralAccel * radius);
         return connector;
     }
 
@@ -465,10 +490,12 @@ public sealed class LaneGraph
         foreach (Connector a in list)
             foreach (Connector b in list)
             {
-                if (a.Id == b.Id || a.From == b.From || !(a.To == b.To || Cross(a, b)))
+                if (a.Id == b.Id || a.From == b.From || !(a.To == b.To || Meet(a, b) is not null))
                     continue;
                 conflicts[(a.Id, b.Id)] = Decide(network, nodeId, a, b);
                 AddConflict(a, b);
+                if (a.Turn == Turn.Left && b.Turn != Turn.Left && Opposite(network, nodeId, a, b))
+                    oppositeLeft.Add((a.Id, b.Id));
             }
     }
 
@@ -477,22 +504,32 @@ public sealed class LaneGraph
         if (!conflictsOf.TryGetValue(a.Id, out var others))
             conflictsOf[a.Id] = others = [];
         others.Add(b);
+        if (Meet(a, b) is float d)
+            meets[(a.Id, b.Id)] = d;
     }
 
-    static bool Cross(Connector a, Connector b)
+    /// <summary>Distance along `a` to the first point where it crosses `b`, or null if they don't cross.</summary>
+    static float? Meet(Connector a, Connector b)
     {
+        float along = 0;
         for (int i = 1; i < a.Points.Length; i++)
+        {
             for (int j = 1; j < b.Points.Length; j++)
-                if (Polyline.SegmentsMeet(a.Points[i - 1], a.Points[i], b.Points[j - 1], b.Points[j], out _, out _))
-                    return true;
-        return false;
+                if (Polyline.SegmentsMeet(a.Points[i - 1], a.Points[i], b.Points[j - 1], b.Points[j], out float s, out _))
+                    return along + s * Vector2.Distance(a.Points[i - 1], a.Points[i]);
+            along += Vector2.Distance(a.Points[i - 1], a.Points[i]);
+        }
+        return null;
     }
+
+    static bool Opposite(RoadNetwork network, int nodeId, Connector a, Connector b) =>
+        Polyline.AngleBetween(network.DirectionFrom(a.From.RoadId, nodeId), network.DirectionFrom(b.From.RoadId, nodeId)) > OppositeDegrees * MathF.PI / 180;
 
     /// <summary>Opposite approaches: a left turn yields to the other. Otherwise yield to the car coming from the right.</summary>
     static Priority Decide(RoadNetwork network, int nodeId, Connector a, Connector b)
     {
         Vector2 leaveA = network.DirectionFrom(a.From.RoadId, nodeId), leaveB = network.DirectionFrom(b.From.RoadId, nodeId);
-        if (Polyline.AngleBetween(leaveA, leaveB) > OppositeDegrees * MathF.PI / 180)
+        if (Opposite(network, nodeId, a, b))
             return (a.Turn == Turn.Left, b.Turn == Turn.Left) switch
             {
                 (true, false) => Priority.Second,

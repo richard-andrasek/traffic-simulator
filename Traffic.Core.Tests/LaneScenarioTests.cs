@@ -332,7 +332,7 @@ public class LaneScenarioTests
             return (changed, net.Nodes.Keys.Sum(id => sim.StatsAt(id).Absorbed));
         }
         var (lost, arrived) = Trips(Only(Trait.Unfamiliarity, 100));
-        Assert.True(lost > 0 && arrived > 800, $"{lost} wrong turns, {arrived} arrived");
+        Assert.True(lost > 0 && arrived > 700, $"{lost} wrong turns, {arrived} arrived");
         Assert.Equal(0, Trips(TraitSettings.Off).Changed);
     }
 

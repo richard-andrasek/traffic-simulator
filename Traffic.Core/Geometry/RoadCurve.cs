@@ -62,6 +62,9 @@ public readonly record struct RoadCurve(Vector2 A, Vector2 Control, Vector2 B)
 
     public float Length => Polyline.Length(Flatten());
 
+    /// <summary>The curve parameter a distance along the curve from A (clamped to the curve).</summary>
+    public float TAt(float distance) => Polyline.Slice(Flatten(), 0, Math.Clamp(distance, 0, Length))[^1].T;
+
     /// <summary>Nearest point on the flattened curve, with t interpolated between samples.</summary>
     public (float T, float Distance) Closest(Vector2 point)
     {

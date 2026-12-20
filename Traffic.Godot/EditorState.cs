@@ -1,6 +1,6 @@
 using Traffic.Core;
 
-public enum EditorTool { Select, DrawRoad, PlaceSign }
+public enum EditorTool { Select, DrawRoad, PlaceSign, PlaceStop, PlaceYield }
 
 /// <summary>What the editor is doing: active tool, selection (at most one road, Node, sign or car), snapping.</summary>
 public sealed class EditorState
@@ -9,6 +9,9 @@ public sealed class EditorState
     public PickKind SelectedKind { get; private set; }
     public int SelectedId { get; private set; }
     public bool SnapEnabled { get; set; } = true;
+
+    /// <summary>The approach (road into Node) to highlight on the map: Node Properties' row under the mouse.</summary>
+    public (int Road, int Node)? HighlightedApproach { get; set; }
 
     /// <summary>The camera follows the selected car; any new selection ends it.</summary>
     public bool Following { get; set; }

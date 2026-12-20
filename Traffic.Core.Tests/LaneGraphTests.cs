@@ -103,4 +103,45 @@ public class LaneGraphTests
         Assert.Equal(75, distance, 1);
         Assert.Equal(25, Units.MetersPerSecondToMph(limit), 3);
     }
+
+    static int RoadFrom(RoadNetwork net, int node, float x, float y) =>
+        net.RoadsAt(node).Single(id => Vector2.Distance(net.Nodes[net.Roads[id].OtherEnd(node)].Position, new(x, y)) < 0.01f);
+
+    [Fact]
+    public void ConnectorsTakeTheirApproachSignAndPriorityRoadsLoseTheJunctionCap()
+    {
+        var net = Cross();
+        int center = NodeAt(net, 0, 0);
+        Connector EastStraight(LaneGraph g) => g.ConnectorsAt(center).Single(c => c.From.RoadId == RoadFrom(net, center, -200, 0) && c.Turn == Turn.Straight);
+        float cap = Units.MphToMetersPerSecond(LaneGraph.UncontrolledSpeedMph);
+        Assert.Equal(cap, EastStraight(LaneGraph.Build(net)).MaxSpeed, 3); // uncontrolled: everyone capped
+
+        int north = RoadFrom(net, center, 0, -200), south = RoadFrom(net, center, 0, 200);
+        Assert.Null(NetworkEditor.SetJunctionSign(net, north, center, JunctionSign.Stop));
+        Assert.Null(NetworkEditor.SetJunctionSign(net, south, center, JunctionSign.Yield));
+        var graph = LaneGraph.Build(net);
+        Assert.True(EastStraight(graph).MaxSpeed > 2 * cap);              // the main road drives through
+        Assert.All(graph.ConnectorsAt(center).Where(c => c.From.RoadId == north), c => Assert.Equal(JunctionSign.Stop, c.Sign));
+        Assert.All(graph.ConnectorsAt(center).Where(c => c.From.RoadId == south), c => Assert.Equal(JunctionSign.Yield, c.Sign));
+        Assert.All(graph.ConnectorsAt(center).Where(c => c.From.RoadId == north), c => Assert.True(c.MaxSpeed <= cap + 1e-3f));
+    }
+
+    [Fact]
+    public void LeftTurnsAreMarkedAgainstOncomingTrafficOnly()
+    {
+        var net = Cross();
+        int center = NodeAt(net, 0, 0);
+        var graph = LaneGraph.Build(net);
+        int west = RoadFrom(net, center, -200, 0), east = RoadFrom(net, center, 200, 0);
+        var at = graph.ConnectorsAt(center);
+        Connector left = at.Single(c => c.From.RoadId == west && c.Turn == Turn.Left);
+        Connector oncomingStraight = at.Single(c => c.From.RoadId == east && c.Turn == Turn.Straight);
+        Connector oncomingLeft = at.Single(c => c.From.RoadId == east && c.Turn == Turn.Left);
+        Assert.True(graph.OppositeLeft(left, oncomingStraight));
+        Assert.False(graph.OppositeLeft(oncomingStraight, left));
+        Assert.False(graph.OppositeLeft(left, oncomingLeft));
+        Assert.All(graph.ConflictsOf(left).Where(c => graph.Lanes[c.From].Link.RoadId != east), c => Assert.False(graph.OppositeLeft(left, c)));
+        Assert.InRange(graph.MeetAlong(left, oncomingStraight), 0.1f, left.Length - 0.1f);
+        Assert.Contains(left, graph.Into(left.To));
+    }
 }
