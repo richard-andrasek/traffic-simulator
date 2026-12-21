@@ -1,0 +1,1163 @@
+{
+  "format": 1,
+  "nodes": [
+    {
+      "id": 1,
+      "x": -399.28802,
+      "y": -70.104004,
+      "elevation": 0,
+      "end": {
+        "generatorPerMinute": 5,
+        "sinkPerMinute": 30,
+        "defaultSpeedLimit": 24.5872
+      }
+    },
+    {
+      "id": 2,
+      "x": 947.92804,
+      "y": -70.104004,
+      "elevation": 0,
+      "end": {
+        "generatorPerMinute": 5,
+        "sinkPerMinute": 30,
+        "defaultSpeedLimit": 24.5872
+      }
+    },
+    {
+      "id": 3,
+      "x": -70.104004,
+      "y": 109.728004,
+      "elevation": 0
+    },
+    {
+      "id": 4,
+      "x": -70.10402,
+      "y": -249.936,
+      "elevation": 0
+    },
+    {
+      "id": 5,
+      "x": -70.10399,
+      "y": -70.104004,
+      "elevation": 0
+    },
+    {
+      "id": 6,
+      "x": 472.44,
+      "y": -249.936,
+      "elevation": 0
+    },
+    {
+      "id": 7,
+      "x": 472.43997,
+      "y": 106.67999,
+      "elevation": 0
+    },
+    {
+      "id": 8,
+      "x": 472.44,
+      "y": -70.104004,
+      "elevation": 0
+    },
+    {
+      "id": 9,
+      "x": 70.2146,
+      "y": -249.93599,
+      "elevation": 0
+    },
+    {
+      "id": 10,
+      "x": 73.285805,
+      "y": 108.92243,
+      "elevation": 0
+    },
+    {
+      "id": 11,
+      "x": 71.75365,
+      "y": -70.104004,
+      "elevation": 0
+    },
+    {
+      "id": 12,
+      "x": 188.65686,
+      "y": -249.936,
+      "elevation": 0
+    },
+    {
+      "id": 13,
+      "x": 190.76024,
+      "y": 108.26247,
+      "elevation": 0
+    },
+    {
+      "id": 14,
+      "x": 189.71288,
+      "y": -70.104004,
+      "elevation": 0
+    },
+    {
+      "id": 15,
+      "x": 72.50878,
+      "y": 18.130188,
+      "elevation": 0
+    },
+    {
+      "id": 16,
+      "x": 472.43997,
+      "y": 18.14694,
+      "elevation": 0
+    },
+    {
+      "id": 17,
+      "x": 190.23102,
+      "y": 18.135124,
+      "elevation": 0
+    },
+    {
+      "id": 18,
+      "x": 302.5821,
+      "y": -249.936,
+      "elevation": 0
+    },
+    {
+      "id": 19,
+      "x": 302.5821,
+      "y": -146.304,
+      "elevation": 0
+    },
+    {
+      "id": 20,
+      "x": 472.44,
+      "y": -145.94717,
+      "elevation": 0
+    },
+    {
+      "id": 21,
+      "x": 374.18478,
+      "y": -146.15358,
+      "elevation": 0
+    },
+    {
+      "id": 22,
+      "x": 374.18475,
+      "y": -170.53758,
+      "elevation": 0,
+      "end": {
+        "generatorPerMinute": 0.1,
+        "sinkPerMinute": 2,
+        "defaultSpeedLimit": 11.176
+      }
+    },
+    {
+      "id": 23,
+      "x": 302.5821,
+      "y": -185.11412,
+      "elevation": 0
+    },
+    {
+      "id": 24,
+      "x": 272.10208,
+      "y": -185.11412,
+      "elevation": 0,
+      "end": {
+        "generatorPerMinute": 0.1,
+        "sinkPerMinute": 2,
+        "defaultSpeedLimit": 11.176
+      }
+    },
+    {
+      "id": 25,
+      "x": 188.92725,
+      "y": -203.89117,
+      "elevation": 0
+    },
+    {
+      "id": 26,
+      "x": 161.49524,
+      "y": -203.89119,
+      "elevation": 0,
+      "end": {
+        "generatorPerMinute": 0.1,
+        "sinkPerMinute": 2,
+        "defaultSpeedLimit": 11.176
+      }
+    },
+    {
+      "id": 27,
+      "x": 189.26129,
+      "y": -147.0059,
+      "elevation": 0
+    },
+    {
+      "id": 28,
+      "x": 222.78929,
+      "y": -147.0059,
+      "elevation": 0,
+      "end": {
+        "generatorPerMinute": 0.1,
+        "sinkPerMinute": 2,
+        "defaultSpeedLimit": 11.176
+      }
+    },
+    {
+      "id": 29,
+      "x": 190.00722,
+      "y": -19.975164,
+      "elevation": 0
+    },
+    {
+      "id": 30,
+      "x": 229.63123,
+      "y": -19.975163,
+      "elevation": 0,
+      "end": {
+        "generatorPerMinute": 0.1,
+        "sinkPerMinute": 2,
+        "defaultSpeedLimit": 11.176
+      }
+    },
+    {
+      "id": 31,
+      "x": 302.45963,
+      "y": 18.139824,
+      "elevation": 0
+    },
+    {
+      "id": 32,
+      "x": 302.45963,
+      "y": -18.436176,
+      "elevation": 0,
+      "end": {
+        "generatorPerMinute": 0.1,
+        "sinkPerMinute": 2,
+        "defaultSpeedLimit": 11.176
+      }
+    },
+    {
+      "id": 33,
+      "x": 395.67636,
+      "y": 18.143728,
+      "elevation": 0
+    },
+    {
+      "id": 34,
+      "x": 395.67636,
+      "y": -15.384274,
+      "elevation": 0,
+      "end": {
+        "generatorPerMinute": 0.1,
+        "sinkPerMinute": 2,
+        "defaultSpeedLimit": 11.176
+      }
+    },
+    {
+      "id": 35,
+      "x": 72.17732,
+      "y": -20.599968,
+      "elevation": 0
+    },
+    {
+      "id": 36,
+      "x": 102.657326,
+      "y": -20.599968,
+      "elevation": 0,
+      "end": {
+        "generatorPerMinute": 0.1,
+        "sinkPerMinute": 2,
+        "defaultSpeedLimit": 11.176
+      }
+    },
+    {
+      "id": 37,
+      "x": 129.59573,
+      "y": 18.13258,
+      "elevation": 0
+    },
+    {
+      "id": 38,
+      "x": 129.59573,
+      "y": 48.612583,
+      "elevation": 0,
+      "end": {
+        "generatorPerMinute": 0.1,
+        "sinkPerMinute": 2,
+        "defaultSpeedLimit": 11.176
+      }
+    },
+    {
+      "id": 39,
+      "x": 127.23232,
+      "y": 108.61936,
+      "elevation": 0
+    },
+    {
+      "id": 40,
+      "x": 127.23232,
+      "y": 84.23537,
+      "elevation": 0,
+      "end": {
+        "generatorPerMinute": 0.1,
+        "sinkPerMinute": 2,
+        "defaultSpeedLimit": 11.176
+      }
+    },
+    {
+      "id": 41,
+      "x": 72.7326,
+      "y": 44.282978,
+      "elevation": 0
+    },
+    {
+      "id": 42,
+      "x": 36.156597,
+      "y": 44.28298,
+      "elevation": 0,
+      "end": {
+        "generatorPerMinute": 0.1,
+        "sinkPerMinute": 2,
+        "defaultSpeedLimit": 11.176
+      }
+    },
+    {
+      "id": 43,
+      "x": -70.10399,
+      "y": -10.56183,
+      "elevation": 0
+    },
+    {
+      "id": 44,
+      "x": -30.479988,
+      "y": -10.5618305,
+      "elevation": 0,
+      "end": {
+        "generatorPerMinute": 0.1,
+        "sinkPerMinute": 2,
+        "defaultSpeedLimit": 11.176
+      }
+    },
+    {
+      "id": 45,
+      "x": -70.10399,
+      "y": 51.97604,
+      "elevation": 0
+    },
+    {
+      "id": 46,
+      "x": -33.528004,
+      "y": 51.97604,
+      "elevation": 0,
+      "end": {
+        "generatorPerMinute": 0.1,
+        "sinkPerMinute": 2,
+        "defaultSpeedLimit": 11.176
+      }
+    },
+    {
+      "id": 47,
+      "x": 265.90314,
+      "y": 107.84031,
+      "elevation": 0
+    },
+    {
+      "id": 48,
+      "x": 265.90314,
+      "y": 65.168304,
+      "elevation": 0,
+      "end": {
+        "generatorPerMinute": 0.1,
+        "sinkPerMinute": 2,
+        "defaultSpeedLimit": 11.176
+      }
+    },
+    {
+      "id": 49,
+      "x": 370.33615,
+      "y": 107.25361,
+      "elevation": 0
+    },
+    {
+      "id": 50,
+      "x": 370.33615,
+      "y": 64.581604,
+      "elevation": 0,
+      "end": {
+        "generatorPerMinute": 0.1,
+        "sinkPerMinute": 2,
+        "defaultSpeedLimit": 11.176
+      }
+    },
+    {
+      "id": 51,
+      "x": 71.2632,
+      "y": -127.41169,
+      "elevation": 0
+    },
+    {
+      "id": 52,
+      "x": 49.927193,
+      "y": -127.41169,
+      "elevation": 0,
+      "end": {
+        "generatorPerMinute": 0.1,
+        "sinkPerMinute": 2,
+        "defaultSpeedLimit": 11.176
+      }
+    },
+    {
+      "id": 53,
+      "x": 70.67093,
+      "y": -196.6147,
+      "elevation": 0
+    },
+    {
+      "id": 54,
+      "x": 37.142937,
+      "y": -196.61472,
+      "elevation": 0,
+      "end": {
+        "generatorPerMinute": 0.1,
+        "sinkPerMinute": 2,
+        "defaultSpeedLimit": 11.176
+      }
+    },
+    {
+      "id": 55,
+      "x": -5.638641,
+      "y": -249.93599,
+      "elevation": 0
+    },
+    {
+      "id": 56,
+      "x": -5.638643,
+      "y": -283.464,
+      "elevation": 0,
+      "end": {
+        "generatorPerMinute": 0.1,
+        "sinkPerMinute": 2,
+        "defaultSpeedLimit": 11.176
+      }
+    },
+    {
+      "id": 57,
+      "x": -70.10401,
+      "y": -191.76178,
+      "elevation": 0
+    },
+    {
+      "id": 58,
+      "x": -100.584015,
+      "y": -191.76178,
+      "elevation": 0,
+      "end": {
+        "generatorPerMinute": 0.1,
+        "sinkPerMinute": 2,
+        "defaultSpeedLimit": 11.176
+      }
+    }
+  ],
+  "roads": [
+    {
+      "id": 2,
+      "a": 1,
+      "b": 5,
+      "curveX": -234.69601,
+      "curveY": -70.104004,
+      "type": "SingleLane",
+      "width": 7.9248
+    },
+    {
+      "id": 16,
+      "a": 5,
+      "b": 11,
+      "curveX": 0.8248291,
+      "curveY": -70.104004,
+      "type": "SingleLane",
+      "width": 7.9248
+    },
+    {
+      "id": 78,
+      "a": 3,
+      "b": 45,
+      "curveX": -70.104,
+      "curveY": 80.85202,
+      "type": "SingleLane",
+      "width": 7.9248
+    },
+    {
+      "id": 96,
+      "a": 5,
+      "b": 57,
+      "curveX": -70.104,
+      "curveY": -130.93289,
+      "type": "SingleLane",
+      "width": 7.9248,
+      "signAtA": "Stop"
+    },
+    {
+      "id": 93,
+      "a": 4,
+      "b": 55,
+      "curveX": -37.87133,
+      "curveY": -249.93599,
+      "type": "SingleLane",
+      "width": 7.9248
+    },
+    {
+      "id": 8,
+      "a": 8,
+      "b": 2,
+      "curveX": 710.184,
+      "curveY": -70.104004,
+      "type": "SingleLane",
+      "width": 7.9248
+    },
+    {
+      "id": 39,
+      "a": 6,
+      "b": 20,
+      "curveX": 472.44,
+      "curveY": -197.94159,
+      "type": "SingleLane",
+      "width": 7.9248
+    },
+    {
+      "id": 30,
+      "a": 8,
+      "b": 16,
+      "curveX": 472.44,
+      "curveY": -25.97853,
+      "type": "SingleLane",
+      "width": 7.9248,
+      "signAtA": "Stop"
+    },
+    {
+      "id": 84,
+      "a": 7,
+      "b": 49,
+      "curveX": 421.38806,
+      "curveY": 106.9668,
+      "type": "SingleLane",
+      "width": 7.9248
+    },
+    {
+      "id": 20,
+      "a": 9,
+      "b": 12,
+      "curveX": 129.43573,
+      "curveY": -249.936,
+      "type": "SingleLane",
+      "width": 7.9248
+    },
+    {
+      "id": 15,
+      "a": 10,
+      "b": 3,
+      "curveX": 1.5908985,
+      "curveY": 109.32522,
+      "type": "SingleLane",
+      "width": 7.9248
+    },
+    {
+      "id": 24,
+      "a": 11,
+      "b": 14,
+      "curveX": 130.73326,
+      "curveY": -70.104004,
+      "type": "SingleLane",
+      "width": 7.9248
+    },
+    {
+      "id": 90,
+      "a": 9,
+      "b": 53,
+      "curveX": 70.442764,
+      "curveY": -223.27534,
+      "type": "SingleLane",
+      "width": 7.9248
+    },
+    {
+      "id": 63,
+      "a": 11,
+      "b": 35,
+      "curveX": 71.965485,
+      "curveY": -45.35199,
+      "type": "SingleLane",
+      "width": 7.9248,
+      "signAtA": "Stop"
+    },
+    {
+      "id": 36,
+      "a": 12,
+      "b": 18,
+      "curveX": 245.61948,
+      "curveY": -249.936,
+      "type": "SingleLane",
+      "width": 7.9248
+    },
+    {
+      "id": 69,
+      "a": 13,
+      "b": 39,
+      "curveX": 158.99628,
+      "curveY": 108.44091,
+      "type": "SingleLane",
+      "width": 7.9248
+    },
+    {
+      "id": 25,
+      "a": 14,
+      "b": 8,
+      "curveX": 331.07645,
+      "curveY": -70.104004,
+      "type": "SingleLane",
+      "width": 7.9248
+    },
+    {
+      "id": 48,
+      "a": 12,
+      "b": 25,
+      "curveX": 188.79205,
+      "curveY": -226.91359,
+      "type": "SingleLane",
+      "width": 7.9248
+    },
+    {
+      "id": 54,
+      "a": 14,
+      "b": 29,
+      "curveX": 189.86005,
+      "curveY": -45.03958,
+      "type": "SingleLane",
+      "width": 7.9248,
+      "signAtA": "Stop"
+    },
+    {
+      "id": 72,
+      "a": 15,
+      "b": 41,
+      "curveX": 72.62069,
+      "curveY": 31.206581,
+      "type": "SingleLane",
+      "width": 7.9248
+    },
+    {
+      "id": 31,
+      "a": 16,
+      "b": 7,
+      "curveX": 472.43997,
+      "curveY": 62.413464,
+      "type": "SingleLane",
+      "width": 7.9248
+    },
+    {
+      "id": 33,
+      "a": 17,
+      "b": 13,
+      "curveX": 190.49564,
+      "curveY": 63.198795,
+      "type": "SingleLane",
+      "width": 7.9248
+    },
+    {
+      "id": 66,
+      "a": 15,
+      "b": 37,
+      "curveX": 101.05226,
+      "curveY": 18.131384,
+      "type": "SingleLane",
+      "width": 7.9248
+    },
+    {
+      "id": 57,
+      "a": 17,
+      "b": 31,
+      "curveX": 246.3453,
+      "curveY": 18.137474,
+      "type": "SingleLane",
+      "width": 7.9248
+    },
+    {
+      "id": 37,
+      "a": 18,
+      "b": 6,
+      "curveX": 387.51105,
+      "curveY": -249.936,
+      "type": "SingleLane",
+      "width": 7.9248
+    },
+    {
+      "id": 45,
+      "a": 18,
+      "b": 23,
+      "curveX": 302.5821,
+      "curveY": -217.52505,
+      "type": "SingleLane",
+      "width": 7.9248
+    },
+    {
+      "id": 40,
+      "a": 20,
+      "b": 8,
+      "curveX": 472.44,
+      "curveY": -108.02559,
+      "type": "SingleLane",
+      "width": 7.9248,
+      "signAtB": "Stop"
+    },
+    {
+      "id": 42,
+      "a": 19,
+      "b": 21,
+      "curveX": 338.38342,
+      "curveY": -146.22879,
+      "type": "SingleLane",
+      "width": 7.9248
+    },
+    {
+      "id": 43,
+      "a": 21,
+      "b": 20,
+      "curveX": 423.31238,
+      "curveY": -146.05038,
+      "type": "SingleLane",
+      "width": 7.9248
+    },
+    {
+      "id": 44,
+      "a": 21,
+      "b": 22,
+      "curveX": 374.18475,
+      "curveY": -158.34558,
+      "type": "CulDeSac",
+      "width": 7.9248,
+      "bulbDiameter": 24.384
+    },
+    {
+      "id": 46,
+      "a": 23,
+      "b": 19,
+      "curveX": 302.5821,
+      "curveY": -165.70906,
+      "type": "SingleLane",
+      "width": 7.9248
+    },
+    {
+      "id": 47,
+      "a": 23,
+      "b": 24,
+      "curveX": 287.3421,
+      "curveY": -185.11412,
+      "type": "CulDeSac",
+      "width": 7.9248,
+      "bulbDiameter": 24.384
+    },
+    {
+      "id": 51,
+      "a": 25,
+      "b": 27,
+      "curveX": 189.09427,
+      "curveY": -175.44853,
+      "type": "SingleLane",
+      "width": 7.9248
+    },
+    {
+      "id": 50,
+      "a": 25,
+      "b": 26,
+      "curveX": 175.21124,
+      "curveY": -203.89117,
+      "type": "CulDeSac",
+      "width": 7.9248,
+      "bulbDiameter": 24.384
+    },
+    {
+      "id": 52,
+      "a": 27,
+      "b": 14,
+      "curveX": 189.48709,
+      "curveY": -108.554955,
+      "type": "SingleLane",
+      "width": 7.9248,
+      "signAtB": "Stop"
+    },
+    {
+      "id": 53,
+      "a": 27,
+      "b": 28,
+      "curveX": 206.0253,
+      "curveY": -147.0059,
+      "type": "CulDeSac",
+      "width": 7.9248,
+      "bulbDiameter": 24.384
+    },
+    {
+      "id": 55,
+      "a": 29,
+      "b": 17,
+      "curveX": 190.11911,
+      "curveY": -0.9200196,
+      "type": "SingleLane",
+      "width": 7.9248
+    },
+    {
+      "id": 56,
+      "a": 29,
+      "b": 30,
+      "curveX": 209.81921,
+      "curveY": -19.975163,
+      "type": "CulDeSac",
+      "width": 7.9248,
+      "bulbDiameter": 24.384
+    },
+    {
+      "id": 60,
+      "a": 31,
+      "b": 33,
+      "curveX": 349.068,
+      "curveY": 18.141777,
+      "type": "SingleLane",
+      "width": 7.9248
+    },
+    {
+      "id": 59,
+      "a": 31,
+      "b": 32,
+      "curveX": 302.45963,
+      "curveY": -0.1481762,
+      "type": "CulDeSac",
+      "width": 7.9248,
+      "bulbDiameter": 24.384
+    },
+    {
+      "id": 61,
+      "a": 33,
+      "b": 16,
+      "curveX": 434.05817,
+      "curveY": 18.145334,
+      "type": "SingleLane",
+      "width": 7.9248
+    },
+    {
+      "id": 62,
+      "a": 33,
+      "b": 34,
+      "curveX": 395.67636,
+      "curveY": 1.3797274,
+      "type": "CulDeSac",
+      "width": 7.9248,
+      "bulbDiameter": 24.384
+    },
+    {
+      "id": 64,
+      "a": 35,
+      "b": 15,
+      "curveX": 72.343056,
+      "curveY": -1.2348905,
+      "type": "SingleLane",
+      "width": 7.9248
+    },
+    {
+      "id": 65,
+      "a": 35,
+      "b": 36,
+      "curveX": 87.41733,
+      "curveY": -20.599968,
+      "type": "CulDeSac",
+      "width": 7.9248,
+      "bulbDiameter": 24.384
+    },
+    {
+      "id": 67,
+      "a": 37,
+      "b": 17,
+      "curveX": 159.91338,
+      "curveY": 18.133852,
+      "type": "SingleLane",
+      "width": 7.9248
+    },
+    {
+      "id": 68,
+      "a": 37,
+      "b": 38,
+      "curveX": 129.59573,
+      "curveY": 33.37258,
+      "type": "CulDeSac",
+      "width": 7.9248,
+      "bulbDiameter": 24.384
+    },
+    {
+      "id": 70,
+      "a": 39,
+      "b": 10,
+      "curveX": 100.25906,
+      "curveY": 108.7709,
+      "type": "SingleLane",
+      "width": 7.9248
+    },
+    {
+      "id": 71,
+      "a": 39,
+      "b": 40,
+      "curveX": 127.23232,
+      "curveY": 96.42737,
+      "type": "CulDeSac",
+      "width": 7.9248,
+      "bulbDiameter": 24.384
+    },
+    {
+      "id": 73,
+      "a": 41,
+      "b": 10,
+      "curveX": 73.0092,
+      "curveY": 76.6027,
+      "type": "SingleLane",
+      "width": 7.9248
+    },
+    {
+      "id": 74,
+      "a": 41,
+      "b": 42,
+      "curveX": 54.444595,
+      "curveY": 44.28298,
+      "type": "CulDeSac",
+      "width": 7.9248,
+      "bulbDiameter": 24.384
+    },
+    {
+      "id": 76,
+      "a": 43,
+      "b": 5,
+      "curveX": -70.10399,
+      "curveY": -40.332916,
+      "type": "SingleLane",
+      "width": 7.9248,
+      "signAtB": "Stop"
+    },
+    {
+      "id": 77,
+      "a": 43,
+      "b": 44,
+      "curveX": -50.29199,
+      "curveY": -10.5618305,
+      "type": "CulDeSac",
+      "width": 7.9248,
+      "bulbDiameter": 24.384
+    },
+    {
+      "id": 79,
+      "a": 45,
+      "b": 43,
+      "curveX": -70.10399,
+      "curveY": 20.707106,
+      "type": "SingleLane",
+      "width": 7.9248
+    },
+    {
+      "id": 80,
+      "a": 45,
+      "b": 46,
+      "curveX": -51.815994,
+      "curveY": 51.97604,
+      "type": "CulDeSac",
+      "width": 7.9248,
+      "bulbDiameter": 24.384
+    },
+    {
+      "id": 82,
+      "a": 47,
+      "b": 13,
+      "curveX": 228.3317,
+      "curveY": 108.05139,
+      "type": "SingleLane",
+      "width": 7.9248
+    },
+    {
+      "id": 83,
+      "a": 47,
+      "b": 48,
+      "curveX": 265.90314,
+      "curveY": 86.5043,
+      "type": "CulDeSac",
+      "width": 7.9248,
+      "bulbDiameter": 24.384
+    },
+    {
+      "id": 85,
+      "a": 49,
+      "b": 47,
+      "curveX": 318.11963,
+      "curveY": 107.54695,
+      "type": "SingleLane",
+      "width": 7.9248
+    },
+    {
+      "id": 86,
+      "a": 49,
+      "b": 50,
+      "curveX": 370.33615,
+      "curveY": 85.9176,
+      "type": "CulDeSac",
+      "width": 7.9248,
+      "bulbDiameter": 24.384
+    },
+    {
+      "id": 88,
+      "a": 51,
+      "b": 11,
+      "curveX": 71.50842,
+      "curveY": -98.75784,
+      "type": "SingleLane",
+      "width": 7.9248,
+      "signAtB": "Stop"
+    },
+    {
+      "id": 89,
+      "a": 51,
+      "b": 52,
+      "curveX": 60.595196,
+      "curveY": -127.41169,
+      "type": "CulDeSac",
+      "width": 7.9248,
+      "bulbDiameter": 24.384
+    },
+    {
+      "id": 91,
+      "a": 53,
+      "b": 51,
+      "curveX": 70.967064,
+      "curveY": -162.0132,
+      "type": "SingleLane",
+      "width": 7.9248
+    },
+    {
+      "id": 92,
+      "a": 53,
+      "b": 54,
+      "curveX": 53.906933,
+      "curveY": -196.61472,
+      "type": "CulDeSac",
+      "width": 7.9248,
+      "bulbDiameter": 24.384
+    },
+    {
+      "id": 94,
+      "a": 55,
+      "b": 9,
+      "curveX": 32.28798,
+      "curveY": -249.93599,
+      "type": "SingleLane",
+      "width": 7.9248
+    },
+    {
+      "id": 95,
+      "a": 55,
+      "b": 56,
+      "curveX": -5.638642,
+      "curveY": -266.69998,
+      "type": "CulDeSac",
+      "width": 7.9248,
+      "bulbDiameter": 24.384
+    },
+    {
+      "id": 97,
+      "a": 57,
+      "b": 4,
+      "curveX": -70.10402,
+      "curveY": -220.8489,
+      "type": "SingleLane",
+      "width": 7.9248
+    },
+    {
+      "id": 98,
+      "a": 57,
+      "b": 58,
+      "curveX": -85.34401,
+      "curveY": -191.76178,
+      "type": "CulDeSac",
+      "width": 7.9248,
+      "bulbDiameter": 24.384
+    }
+  ],
+  "signs": [
+    {
+      "id": 1,
+      "road": 8,
+      "t": 0.055097174,
+      "forward": false,
+      "limit": 17.8816
+    },
+    {
+      "id": 2,
+      "road": 2,
+      "t": 0.8668531,
+      "forward": false,
+      "limit": 24.5872
+    },
+    {
+      "id": 3,
+      "road": 2,
+      "t": 0.8670995,
+      "forward": true,
+      "limit": 17.8816
+    },
+    {
+      "id": 4,
+      "road": 8,
+      "t": 0.05557527,
+      "forward": true,
+      "limit": 24.5872
+    }
+  ],
+  "drivers": [
+    {
+      "trait": "Aggression",
+      "enabled": true,
+      "weight": 30
+    },
+    {
+      "trait": "Inconsideration",
+      "enabled": true,
+      "weight": 30
+    },
+    {
+      "trait": "RuleBreaking",
+      "enabled": true,
+      "weight": 25
+    },
+    {
+      "trait": "Distraction",
+      "enabled": true,
+      "weight": 20
+    },
+    {
+      "trait": "Intoxication",
+      "enabled": true,
+      "weight": 3
+    },
+    {
+      "trait": "Inexperience",
+      "enabled": true,
+      "weight": 25
+    },
+    {
+      "trait": "Impatience",
+      "enabled": true,
+      "weight": 30
+    },
+    {
+      "trait": "Indecision",
+      "enabled": true,
+      "weight": 20
+    },
+    {
+      "trait": "Unfamiliarity",
+      "enabled": true,
+      "weight": 10
+    },
+    {
+      "trait": "SlowReaction",
+      "enabled": true,
+      "weight": 25
+    }
+  ]
+}

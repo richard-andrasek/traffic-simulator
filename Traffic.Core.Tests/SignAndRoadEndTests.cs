@@ -70,7 +70,8 @@ public class SignAndRoadEndTests
         Assert.NotNull(NetworkEditor.SetRoadEnd(net, joint, RoadEnd.Default));
         int end = NodeAt(net, 0, 0);
         Assert.NotNull(NetworkEditor.SetRoadEnd(net, end, RoadEnd.Default with { GeneratorPerMinute = -1 }));
-        Assert.NotNull(NetworkEditor.SetRoadEnd(net, end, RoadEnd.Default with { DefaultSpeedLimit = Mph(80) }));
+        Assert.NotNull(NetworkEditor.SetRoadEnd(net, end, RoadEnd.Default with { DefaultSpeedLimit = Mph(95) }));
+        Assert.Null(NetworkEditor.SetRoadEnd(net, end, RoadEnd.Default with { DefaultSpeedLimit = Mph(90) }));
         Assert.NotNull(NetworkEditor.AddSign(net, net.Roads.Keys.First(), 0.5f, true, Mph(33), out _));
     }
 

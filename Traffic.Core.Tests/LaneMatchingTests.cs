@@ -145,6 +145,6 @@ public class LaneMatchingTests
         Assert.Null(NetworkEditor.MoveCurvePoint(net, road, new(100, 60)));
         var caps = LaneGraph.Build(net).Lanes[new(road, true, 0)].CurveCaps;
         Assert.NotEmpty(caps);
-        Assert.All(caps, c => Assert.InRange(Units.MetersPerSecondToMph(c.MaxSpeed), 20, 75));
+        Assert.All(caps, c => Assert.InRange(Units.MetersPerSecondToMph(c.MaxSpeed), 20, SpeedLimits.MaxMph));
     }
 }

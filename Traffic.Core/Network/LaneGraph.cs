@@ -82,7 +82,7 @@ public sealed class Lane : Segment
     /// <summary>Speed limit signs for this direction, sorted by distance along the lane.</summary>
     public IReadOnlyList<(float Distance, float Limit)> Signs { get; internal set; } = [];
 
-    /// <summary>Where a bend along the road limits speed: (distance, m/s), only where under 75 mph.</summary>
+    /// <summary>Where a bend along the road limits speed: (distance, m/s), only where under SpeedLimits.MaxMph.</summary>
     public IReadOnlyList<(float Distance, float MaxSpeed)> CurveCaps { get; }
 
     /// <summary>Distance along the road's centerline from Node A for a distance along this lane. All lanes of a road

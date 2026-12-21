@@ -235,7 +235,7 @@ A Node with only one road attached is a **road end**. Clicking it opens Node Pro
 
 ### 4.6 Speed limit signs
 - **Placing**: a **Speed limit sign** tool in the left toolbar. Click a spot on a road to place a sign there; it stands on the **right side** of the road for the direction of travel nearest where you clicked (for a two-way road, place one per direction). Signs sit at a position along a road, so they move with it when the road is reshaped, and are kept on the correct piece when a road is split or merged.
-- **Sign properties** (click a sign): limit value (15–75 mph in steps of 5), direction it applies to, and **Delete sign**.
+- **Sign properties** (click a sign): limit value (15–90 mph in steps of 5), direction it applies to, and **Delete sign**.
 - **Units**: mph.
 - The **actual limit** at any point is the last sign passed in that direction, or the generator's default if there is none. It's used for stats and for judging speeding in the accident log.
 
@@ -545,7 +545,7 @@ Settings are saved with the map file, so each map keeps its own defaults **[A]**
    9. **Edge cases and tests**: lights on roads of different widths and lane counts, editing roads while a light runs (the plan regenerates safely), deleting a light back to signs, and scenario tests checking no conflicting greens ever overlap.
 8. **Roundabouts and highways**: roundabout junction control on Nodes; tuning merges and high-speed driving on highways built from one-way roads.
 9. **Accidents**: Settings checkbox, collision detection, blockage, log; weaving and lane-line drift become real sideways movement, not just drawing (section 7).
-10. **Polish**: stats, color modes, sample maps, undo/redo, LOD, performance pass.
+10. **Polish**: stats, color modes, sample maps, undo/redo, LOD, performance pass, graphics.
 
 Each milestone ends with something you can run and look at.
 

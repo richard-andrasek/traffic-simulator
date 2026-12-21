@@ -39,11 +39,11 @@ public sealed record RoadEnd(float GeneratorPerMinute, float SinkPerMinute, floa
         : null;
 }
 
-/// <summary>Speed limits are 15–75 mph in steps of 5; stored in m/s.</summary>
+/// <summary>Speed limits are 15–90 mph in steps of 5; stored in m/s.</summary>
 public static class SpeedLimits
 {
-    public const int MinMph = 15, MaxMph = 75, StepMph = 5;
-    public const string Rule = "Speed limits are 15–75 mph in steps of 5";
+    public const int MinMph = 15, MaxMph = 90, StepMph = 5;
+    public const string Rule = "Speed limits are 15–90 mph in steps of 5";
 
     public static bool IsValid(float metersPerSecond)
     {
