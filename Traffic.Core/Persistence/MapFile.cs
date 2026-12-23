@@ -12,7 +12,7 @@ public static class MapFile
 
     sealed record MapDto(int Format, List<NodeDto> Nodes, List<RoadDto> Roads, List<SignDto> Signs, List<DriverDto> Drivers);
     sealed record DriverDto(Trait Trait, bool Enabled, float Weight);
-    sealed record NodeDto(int Id, float X, float Y, float Elevation, RoadEnd? End);
+    sealed record NodeDto(int Id, float X, float Y, float Elevation, RoadEnd? End, SignalSettings? Signal = null);
     sealed record RoadDto(int Id, int A, int B, float CurveX, float CurveY, RoadType Type, float Width,
         int? OneWayLanes = null, float? BulbDiameter = null, Pockets? PocketsAtA = null, Pockets? PocketsAtB = null, float? PocketLength = null,
         JunctionSign? SignAtA = null, JunctionSign? SignAtB = null);
@@ -22,13 +22,13 @@ public static class MapFile
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
         WriteIndented = true,
-        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull, // only road ends write "end"
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull, // e.g. only road ends write "end"
         Converters = { new JsonStringEnumConverter(allowIntegerValues: false) },
     };
 
     public static void Save(RoadNetwork network, TraitSettings drivers, Stream stream) => JsonSerializer.Serialize(stream, new MapDto(
         Format,
-        [.. network.Nodes.Values.Select(n => new NodeDto(n.Id, n.Position.X, n.Position.Y, n.Elevation, n.End))],
+        [.. network.Nodes.Values.Select(n => new NodeDto(n.Id, n.Position.X, n.Position.Y, n.Elevation, n.End, n.Signal))],
         [.. network.Roads.Values.Select(r => new RoadDto(r.Id, r.NodeA, r.NodeB, r.CurvePoint.X, r.CurvePoint.Y, r.Type, r.Width,
             // Only what the road's type uses is written.
             r.Type == RoadType.OneWay ? r.OneWayLanes : null,
@@ -65,7 +65,9 @@ public static class MapFile
             Require(n is not null && float.IsFinite(n.X) && float.IsFinite(n.Y) && float.IsFinite(n.Elevation), "a node has a bad position");
             Require(!network.Nodes.ContainsKey(n!.Id), $"node id {n.Id} is used twice");
             Require(n.End?.Problem() is null, $"node {n.Id}: {n.End?.Problem()}");
-            network.AddNode(new Vector2(n.X, n.Y), n.Id, n.Elevation).End = n.End;
+            Require(n.Signal is null || n.Signal.Greens is not null && n.Signal.Greens.All(SignalSettings.IsValidGreen), $"node {n.Id} has a bad traffic light");
+            Node node = network.AddNode(new Vector2(n.X, n.Y), n.Id, n.Elevation);
+            (node.End, node.Signal) = (n.End, n.Signal);
         }
         foreach (RoadDto r in map.Roads)
         {

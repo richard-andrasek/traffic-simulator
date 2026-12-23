@@ -140,6 +140,9 @@ public sealed class Connector(int id, int nodeId, LaneId from, LaneId to, Vector
     /// <summary>The stop or yield sign on its approach (MILESTONE_6 section 4.1).</summary>
     public JunctionSign Sign { get; internal set; }
 
+    /// <summary>The phase of the Node's traffic light that serves it; null without a light.</summary>
+    public int? Phase { get; internal set; }
+
     /// <summary>Fastest comfortable speed through it, m/s (infinity when nothing limits it).</summary>
     public float MaxSpeed { get; internal set; }
 }
@@ -156,6 +159,7 @@ public sealed class LaneGraph
     public const float UncontrolledSpeedMph = 15;    // most anyone drives through an uncontrolled intersection
     const float StraightDegrees = 30;                // turns gentler than this count as straight on
     const float OppositeDegrees = 150;               // roads this far apart at a Node face each other
+    const float PassingClearance = 2.2f;             // meters between the paths of two cars passing each other
     const float MinLaneLength = 1;                   // meters; a very short road between wide Nodes keeps this much lane
 
     readonly Dictionary<LaneId, Lane> lanes = [];
@@ -167,6 +171,7 @@ public sealed class LaneGraph
     readonly Dictionary<(int, int), float> meets = [];
     readonly HashSet<(int, int)> oppositeLeft = [];
     readonly Dictionary<LaneId, List<Connector>> into = [];
+    readonly Dictionary<int, IReadOnlyList<SignalPhase>> signals = [];
     int nextConnectorId = 1;
 
     public IReadOnlyDictionary<LaneId, Lane> Lanes => lanes;
@@ -178,6 +183,9 @@ public sealed class LaneGraph
 
     /// <summary>Length of a link's through lanes, for routing.</summary>
     public float LinkLength(LinkId link) => LanesOf(link).First(l => l.Pocket == Pockets.None).Length;
+
+    /// <summary>The automatic plan of each Node with a traffic light.</summary>
+    public IReadOnlyDictionary<int, IReadOnlyList<SignalPhase>> Signals => signals;
 
     public IReadOnlyList<Connector> ConnectorsAt(int nodeId) => atNode.TryGetValue(nodeId, out var list) ? list : [];
 
@@ -349,6 +357,14 @@ public sealed class LaneGraph
         }
         foreach (Connector c in list)
             c.Sign = network.Roads[c.From.RoadId].SignInto(nodeId);
+        if (network.Nodes[nodeId].Signal is not null)
+        {
+            var plan = SignalPlan.Automatic(network, this, nodeId);
+            signals[nodeId] = plan;
+            foreach (Connector c in list)
+                c.Phase = plan.FindIndex(p => p.Roads.Contains(c.From.RoadId));
+            return;
+        }
         // Uncontrolled intersections cap everyone; with signs, only the signed approaches (priority roads keep road speed).
         bool signed = list.Any(c => c.Sign != JunctionSign.None);
         if (kind == NodeKind.Intersection)
@@ -407,7 +423,8 @@ public sealed class LaneGraph
     /// <summary>
     /// Several one-way roads into one. The straightest is the main road; side roads' lanes are stacked on their side
     /// of it. The main road keeps its lanes, aligned to the side away from the ramps; ramp lanes take the outgoing
-    /// lanes left on their side, or join the outermost one and yield to the main road.
+    /// lanes left on their side, or join the outermost one and yield to the main road. At a traffic light the roads take
+    /// turns, so ramps that don't get lanes of their own use all of the outgoing ones, from their side.
     /// </summary>
     void AddMerge(RoadNetwork network, int nodeId, List<LinkId> ins, LinkId outLink, List<Connector> list)
     {
@@ -420,11 +437,21 @@ public sealed class LaneGraph
         int left = stack.TakeWhile(i => i != main).Sum(i => Through(i).Count);
         int mainCount = Through(main).Count, right = stacked.Count - left - mainCount;
         int shift = Math.Clamp(exit.Count - mainCount - right, 0, left) - left;
+        bool light = network.Nodes[nodeId].Signal is not null, takeTurns = light && stacked.Count > exit.Count;
         var added = new List<Connector>();
         for (int s = 0; s < stacked.Count; s++)
-            added.Add(Add(list, nodeId, stacked[s].Lane, exit[Math.Clamp(s + shift, 0, exit.Count - 1)], TurnOf(angles[stacked[s].Link]), false));
+        {
+            var (link, lane) = stacked[s];
+            int to = !takeTurns || link == main ? s + shift : angles[link] < 0 ? lane.Id.Index : exit.Count - Through(link).Count + lane.Id.Index;
+            added.Add(Add(list, nodeId, lane, exit[Math.Clamp(to, 0, exit.Count - 1)], TurnOf(angles[link]), false));
+        }
         for (int j = stacked.Count + shift; j < exit.Count; j++)
             added.Add(Add(list, nodeId, stacked[^1].Lane, exit[j], TurnOf(angles[stacked[^1].Link]), false));
+        if (light)
+        {
+            FindConflicts(network, nodeId, list);
+            return;
+        }
 
         foreach (Connector a in added)
             foreach (Connector b in added.Where(b => b.To == a.To && b.From.Link != a.From.Link))
@@ -490,14 +517,19 @@ public sealed class LaneGraph
         foreach (Connector a in list)
             foreach (Connector b in list)
             {
-                if (a.Id == b.Id || a.From == b.From || !(a.To == b.To || Meet(a, b) is not null))
+                if (a.Id == b.Id || a.From == b.From || !(a.To == b.To || Meet(a, b) is not null || LeftsTooClose(network, nodeId, a, b)))
                     continue;
                 conflicts[(a.Id, b.Id)] = Decide(network, nodeId, a, b);
                 AddConflict(a, b);
-                if (a.Turn == Turn.Left && b.Turn != Turn.Left && Opposite(network, nodeId, a, b))
+                if (a.Turn == Turn.Left && b.Turn != Turn.Left && Opposite(network, nodeId, a.From.RoadId, b.From.RoadId))
                     oppositeLeft.Add((a.Id, b.Id));
             }
     }
+
+    /// <summary>Opposite left turns whose paths pass each other without crossing, but too close for two cars.</summary>
+    static bool LeftsTooClose(RoadNetwork network, int nodeId, Connector a, Connector b) =>
+        a.Turn == Turn.Left && b.Turn == Turn.Left && Opposite(network, nodeId, a.From.RoadId, b.From.RoadId)
+        && a.Points.Any(p => b.Points.Any(q => Vector2.Distance(p, q) < PassingClearance));
 
     void AddConflict(Connector a, Connector b)
     {
@@ -522,14 +554,15 @@ public sealed class LaneGraph
         return null;
     }
 
-    static bool Opposite(RoadNetwork network, int nodeId, Connector a, Connector b) =>
-        Polyline.AngleBetween(network.DirectionFrom(a.From.RoadId, nodeId), network.DirectionFrom(b.From.RoadId, nodeId)) > OppositeDegrees * MathF.PI / 180;
+    /// <summary>The two roads face each other across the Node.</summary>
+    internal static bool Opposite(RoadNetwork network, int nodeId, int roadA, int roadB) =>
+        Polyline.AngleBetween(network.DirectionFrom(roadA, nodeId), network.DirectionFrom(roadB, nodeId)) > OppositeDegrees * MathF.PI / 180;
 
     /// <summary>Opposite approaches: a left turn yields to the other. Otherwise yield to the car coming from the right.</summary>
     static Priority Decide(RoadNetwork network, int nodeId, Connector a, Connector b)
     {
         Vector2 leaveA = network.DirectionFrom(a.From.RoadId, nodeId), leaveB = network.DirectionFrom(b.From.RoadId, nodeId);
-        if (Opposite(network, nodeId, a, b))
+        if (Opposite(network, nodeId, a.From.RoadId, b.From.RoadId))
             return (a.Turn == Turn.Left, b.Turn == Turn.Left) switch
             {
                 (true, false) => Priority.Second,

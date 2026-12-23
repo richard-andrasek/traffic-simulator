@@ -126,6 +126,18 @@ public class PersonalityTests
     }
 
     [Fact]
+    public void YellowColumns()
+    {
+        DriverParams With(params (Trait Trait, float Score)[] scores) =>
+            Personality.Params(new Traits(Personality.All.Select(t => scores.FirstOrDefault(s => s.Trait == t).Score)), CarSpecs.Typical, 0);
+        Assert.Equal((3f, 0f), (With().YellowBrake, With().RedRunSeconds));
+        Assert.InRange(Personality.Params(AllAt(100), CarSpecs.Typical, 0).YellowBrake, 1.5f, CarSpecs.Typical.MaxBraking);
+        Assert.Equal(1.5f, With((Trait.Aggression, 100), (Trait.RuleBreaking, 100)).YellowBrake); // 0.9, at the floor
+        Assert.Equal(0, With((Trait.RuleBreaking, 50)).RedRunSeconds);
+        Assert.Equal(2, With((Trait.RuleBreaking, 100)).RedRunSeconds, 3);
+    }
+
+    [Fact]
     public void ADefaultDriverNeedsTheBaseGapAndStopsAtAboutOneAndAHalfMph()
     {
         Assert.Equal(1.0f, TestMaps.AverageDriver.GapFactor, 1);

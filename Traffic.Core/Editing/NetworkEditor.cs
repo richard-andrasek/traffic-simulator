@@ -269,8 +269,34 @@ public static class NetworkEditor
         return [];
     });
 
+    /// <summary>Places a traffic light on an intersection, joint or merge (its stop and yield signs go), or removes it.</summary>
+    public static string? SetSignal(RoadNetwork network, int nodeId, bool on) => Apply(network, trial =>
+    {
+        Node node = GetNode(trial, nodeId);
+        if (on && !trial.TakesSignal(nodeId))
+            throw new Refused("Traffic lights only go on intersections, joints and merges");
+        node.Signal = on ? node.Signal ?? new([]) : null; // Normalize gives it default greens and clears the signs
+        return [];
+    });
+
+    /// <summary>Green seconds of one phase of a traffic light.</summary>
+    public static string? SetGreen(RoadNetwork network, int nodeId, int phase, float seconds) => Apply(network, trial =>
+    {
+        Node node = GetNode(trial, nodeId);
+        if (node.Signal is null || phase < 0 || phase >= node.Signal.Greens.Count)
+            throw new Refused("That light phase no longer exists");
+        if (!SignalSettings.IsValidGreen(seconds))
+            throw new Refused($"Greens are {SignalSettings.MinGreen}–{SignalSettings.MaxGreen} s");
+        float[] greens = [.. node.Signal.Greens];
+        greens[phase] = seconds;
+        node.Signal = new(greens);
+        return [];
+    });
+
     static void CheckTakesSigns(RoadNetwork net, int nodeId)
     {
+        if (net.Nodes[nodeId].Signal is not null)
+            throw new Refused("This Node has a traffic light");
         if (!net.TakesJunctionSigns(nodeId))
             throw new Refused("Stop and yield signs only go at intersections, joints and merges");
     }

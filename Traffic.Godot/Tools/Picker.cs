@@ -18,9 +18,9 @@ public static class Picker
     const float AngleSnapDegrees = 15;
     const float SamePointMeters = 0.05f; // a cursor this close to the start has no direction of its own
 
-    /// <summary>Priority: the selected road's Curve point, then Nodes, signs (a stop or yield sign picks its Node),
-    /// cars (when given), then roads.</summary>
-    public static Pick At(RoadNetwork network, int? selectedRoad, Vector2 world, float pixelsPerMeter, IReadOnlyList<Car>? cars = null)
+    /// <summary>Priority: the selected road's Curve point, then Nodes, signs and signal heads (a stop or yield sign and a light pick their Node),
+    /// cars, then roads. Cars and signal heads are only looked for when given.</summary>
+    public static Pick At(RoadNetwork network, int? selectedRoad, Vector2 world, float pixelsPerMeter, IReadOnlyList<Car>? cars = null, LaneGraph? lanes = null)
     {
         CoreVector point = world.ToCore();
         float radius = NodePickRadiusPixels / pixelsPerMeter;
@@ -39,6 +39,10 @@ public static class Picker
             foreach (int end in new[] { road.NodeA, road.NodeB })
                 if (road.SignInto(end) != JunctionSign.None && CoreVector.Distance(JunctionSignPosition(network, road.Id, end), point) < SignPickRadiusPixels / pixelsPerMeter)
                     return new(PickKind.Node, end);
+        if (lanes is not null)
+            foreach (SignalHead head in MarkingLayout.SignalHeads(lanes))
+                if (network.Nodes.ContainsKey(head.NodeId) && CoreVector.Distance(head.Point, point) < SignPickRadiusPixels / pixelsPerMeter)
+                    return new(PickKind.Node, head.NodeId);
 
         float slack = CarPickSlackPixels / pixelsPerMeter;
         foreach (Car car in cars ?? [])

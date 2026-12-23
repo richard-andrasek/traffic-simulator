@@ -3,7 +3,10 @@ using System.Numerics;
 namespace Traffic.Core;
 
 public enum CarActivity { Driving, Following, SlowingForTurn, SlowingForCurve, Yielding, WaitingForRoom, WaitingToExit, ChangingLane, WaitingToMerge, Hesitating,
-                          StoppingAtSign, WaitingForGap, WavingOut }
+                          StoppingAtSign, WaitingForGap, WavingOut,
+                          StoppingAtRed, StoppedAtRed, StoppingForYellow, GoingOnYellow, RunningARed }
+
+public enum YellowChoice { Stop, Go }
 
 /// <summary>One car, with its own specs and driver.</summary>
 public sealed class Car(int id, int origin, float limit, float hue, CarSpecs specs, Traits traits)
@@ -68,6 +71,9 @@ public sealed class Car(int id, int origin, float limit, float hue, CarSpecs spe
 
     public CarActivity Doing { get; internal set; }
 
+    /// <summary>Seconds it has been standing still, wherever that is (a sign, a light, a queue); 0 while moving.</summary>
+    public float StoppedSeconds { get; internal set; }
+
     /// <summary>Sim time it started waiting at a stop line; the longest waiter breaks a deadlock.</summary>
     internal double? WaitingSince { get; set; }
 
@@ -98,11 +104,22 @@ public sealed class Car(int id, int origin, float limit, float hue, CarSpecs spe
     internal (int Side, double Since)? WantChange { get; set; }
     internal double? ClearSince { get; set; }
 
+    /// <summary>What the driver decided when it saw the yellow (or red) ahead; null while undecided, on green and past the line.</summary>
+    internal YellowChoice? YellowChoice { get; set; }
+
+    /// <summary>It came to a stop for the light, so it starts up with its stop pause on green.</summary>
+    internal bool StoppedForLight { get; set; }
+
+    /// <summary>It stood in the queue at a light and isn't up to speed again yet.</summary>
+    internal bool LeavingQueue { get; set; }
+
     /// <summary>At the junction ahead (all cleared on committing): the stop is done, the gap misjudgment rolled for it,
-    /// and whether the driver has rolled to pull into the box to wait for an oncoming gap.</summary>
+    /// and whether the driver has rolled to pull into the box to wait for an oncoming gap, or (at a light) without
+    /// room on the far side.</summary>
     internal bool StopDone { get; set; }
     internal float? GapJudgement { get; set; }
     internal bool PullInRolled { get; set; }
+    internal bool BlockBoxRolled { get; set; }
 
     /// <summary>Distance along its left-turn connector where it waits for an oncoming gap, if it pulled in.</summary>
     internal float? WaitInBoxAt { get; set; }

@@ -38,15 +38,22 @@ public sealed class Simulation
     const float LeftAcrossGap = 4.1f, RightGap = 6.2f, StraightGap = 6.5f, LeftGap = 7.1f; // base critical gaps, s (HCM)
     const float GapLookSpeed = SpeedLimits.MaxMph * Units.MetersPerSecondPerMph; // how far upstream a gap is looked for
     const float BoxWaitMargin = 2.5f;       // meters; a left turner waiting in the box stops this short of oncoming paths
+    const float StoppedSpeed = 0.5f;        // m/s; a car slower than this has stopped (at a red it then has to start up again)
+    // Leaving the queue at a light: at least this acceleration (m/s²), and these shares of the driver's usual time gap and
+    // reaction time. Tuned to 1,700–1,900 cars per hour per lane with default drivers.
+    const float QueueAcceleration = 2, QueueTimeGap = 0.8f, QueueReaction = 0.5f;
+    const float UpToSpeed = 0.9f;           // share of the desired speed at which a car has left the queue
     const float LaneWidth = RoadTypes.LaneWidthFeet * Units.MetersPerFoot;
     const float SlideSpeed = LaneWidth / Mobil.LaneChangeSeconds; // m/s sideways
 
     readonly List<Car> cars = [];
     readonly Dictionary<int, EndState> ends = [];
+    readonly Dictionary<int, SignalController> signals = [];
     Dictionary<Segment, List<Car>> onSegment = [];
     Random random = new(Seed);
     Random driverRandom = new(DriverSeed);
     const int DriverSeed = Seed + 1;        // specs, traits and mistakes: their own stream, so arrivals don't depend on them
+    const int SignalSeedStep = 7919;        // spreads the random starts of lights with neighboring Node ids
     TraitSettings drivers = TraitSettings.Default;
     int nextCarId = 1;
     RoadNetwork? builtNetwork;
@@ -69,6 +76,9 @@ public sealed class Simulation
     public RoadNetwork Network { get; private set; } = new();
 
     public LaneGraph Lanes { get; private set; } = LaneGraph.Build(new RoadNetwork());
+
+    /// <summary>The traffic lights, by Node id; in step with Lanes.</summary>
+    public IReadOnlyDictionary<int, SignalController> Signals => signals;
 
     /// <summary>In spawn order, so every loop runs in the same order and a map replays identically.</summary>
     public IReadOnlyList<Car> Cars => cars;
@@ -105,6 +115,7 @@ public sealed class Simulation
         Network = network;
         cars.Clear();
         ends.Clear();
+        signals.Clear();
         random = new(Seed);
         driverRandom = new(DriverSeed);
         nextCarId = 1;
@@ -116,6 +127,7 @@ public sealed class Simulation
 
     public void Advance(double realSeconds)
     {
+        Sync(); // also while paused, so a new light shows right away
         for (int steps = Clock.Advance(realSeconds); steps > 0; steps--)
             Step();
     }
@@ -124,6 +136,8 @@ public sealed class Simulation
     public void Step()
     {
         Sync();
+        foreach (SignalController signal in signals.Values)
+            signal.Advance(SimulationClock.StepSeconds);
         Spawn();
         onSegment = cars.GroupBy(c => c.Segment).ToDictionary(g => g.Key, g => g.OrderBy(c => c.Distance).ToList());
         foreach (Car car in cars)
@@ -148,7 +162,27 @@ public sealed class Simulation
             if (!Network.Nodes.TryGetValue(nodeId, out Node? node) || node.End is null)
                 ends.Remove(nodeId);
         cars.RemoveAll(car => !Reroute(car));
+        SyncSignals();
     }
+
+    /// <summary>A new light starts at a random point of its cycle, drawn from its Node id so lights don't affect each
+    /// other; one whose phases changed starts over; the others only take new times.</summary>
+    void SyncSignals()
+    {
+        foreach (int nodeId in signals.Keys.Except(Lanes.Signals.Keys).ToList())
+            signals.Remove(nodeId);
+        foreach (var (nodeId, plan) in Lanes.Signals)
+        {
+            var greens = Network.Nodes[nodeId].Signal!.Greens;
+            if (signals.TryGetValue(nodeId, out SignalController? signal) && signal.HasPhases(plan))
+                signal.Retime(plan, greens);
+            else
+                signals[nodeId] = new(plan, greens, signal is null ? new Random(Seed + SignalSeedStep * nodeId).NextDouble() : null);
+        }
+    }
+
+    /// <summary>What the light shows a connector's traffic; null without a light.</summary>
+    SignalLight? LightOf(Connector c) => c.Phase is int phase ? signals[c.NodeId].LightOf(phase) : null;
 
     bool Reroute(Car car)
     {
@@ -291,7 +325,12 @@ public sealed class Simulation
         // Impatience: frustration builds while stuck well under the desired speed (not while waiting to leave the map).
         bool stuck = v < FrustratedBelow * car.DesiredSpeed && car.Doing != CarActivity.WaitingToExit;
         car.Frustration = Math.Clamp(car.Frustration + (stuck ? dt / FrustrationBuildSeconds : -dt / FrustrationDrainSeconds), 0, 1);
-        DriverParams p = car.Params = Personality.Params(car.Traits, car.Specs, car.Frustration);
+        DriverParams p = Personality.Params(car.Traits, car.Specs, car.Frustration);
+        // A car that stood at a light watches for the green, pulls away briskly and stays close, until it is up to speed.
+        car.LeavingQueue = v < StoppedSpeed ? NextConnector(car)?.Phase is not null : car.LeavingQueue && v < UpToSpeed * car.DesiredSpeed;
+        if (car.LeavingQueue)
+            p = p with { MaxAcceleration = MathF.Min(MathF.Max(QueueAcceleration, p.MaxAcceleration), car.Specs.MaxAcceleration), TimeGap = QueueTimeGap * p.TimeGap, ReactionTime = QueueReaction * p.ReactionTime };
+        car.Params = p;
         TurnMistakes(car);
 
         (float v0, car.Doing, float brake) = DesiredSpeed(car);
@@ -500,6 +539,9 @@ public sealed class Simulation
         return (v0, why, brake);
     }
 
+    /// <summary>The connector the car is on or drives next.</summary>
+    static Connector? NextConnector(Car car) => car.Segment as Connector ?? (car.RouteIndex + 1 < car.Route.Count ? car.Route[car.RouteIndex + 1] as Connector : null);
+
     static float DecisionDistance(Car car) => MathF.Max(car.Speed * car.Speed / (2 * car.Params.ComfortableBraking) + DecisionMargin, MinDecisionDistance);
 
     /// <summary>True when the car's lane ends without leading on along its route (it needs a lane change).</summary>
@@ -565,7 +607,10 @@ public sealed class Simulation
     float? StopLine(Car car)
     {
         if (car.Segment is Connector box)
+        {
+            car.YellowChoice = null;
             return BoxWait(car, box);
+        }
         if (car.Segment is not Lane lane)
             return null;
         float toEnd = lane.Length - car.Distance;
@@ -584,11 +629,34 @@ public sealed class Simulation
             car.Doing = CarActivity.WaitingToExit;
             return toEnd;
         }
-        // Only the first car in the lane decides at a junction; the ones behind just follow it.
-        if (car.Route[car.RouteIndex + 1] is not Connector next || !(next.AtIntersection || next.Merging || next.Sign != JunctionSign.None)
-            || Holds(car, next) || CarsOn(lane)[^1] != car)
+        if (car.Route[car.RouteIndex + 1] is not Connector next || !(next.AtIntersection || next.Merging || next.Sign != JunctionSign.None || next.Phase is not null))
             return null;
+        bool holds = Holds(car, next);
+        if (holds && (next.Phase is null || car.Reserved != next)) // (or it is driving two junctions in one go)
+            return null;
+        // Only the first car in the lane decides at a junction; the ones behind just follow it. At a yellow or red that's
+        // the first one not yet on its way in: it must see the light while it can still stop.
+        bool closing = LightOf(next) is SignalLight.Yellow or SignalLight.Red;
+        if (closing ? CarsOn(lane).SkipWhile(c => c != car).Skip(1).Any(c => c.Reserved?.From != lane.Id) : CarsOn(lane)[^1] != car)
+        {
+            if (holds)
+                car.Reserved = null; // the car ahead stopped for the light after all
+            car.YellowChoice = null;
+            return null;
+        }
         DriverParams p = car.Params;
+        if (next.Phase is int phase && LightStop(car, next, signals[next.NodeId], phase, toEnd) is CarActivity atLight)
+        {
+            if (holds)
+                (car.Reserved, car.WaitInBoxAt) = (null, null); // it was on its way in when the light changed
+            if (toEnd <= DecisionDistance(car))
+                car.Doing = atLight;
+            return toEnd;
+        }
+        if (car.YellowChoice == YellowChoice.Go)
+            car.Doing = LightOf(next) == SignalLight.Red ? CarActivity.RunningARed : CarActivity.GoingOnYellow;
+        if (holds)
+            return null;
         bool stopSign = next.Sign == JunctionSign.Stop;
         if (stopSign && !car.StopDone)
         {
@@ -603,19 +671,36 @@ public sealed class Simulation
         if (toEnd > DecisionDistance(car))
             return null;
         var onward = Onward(car, next);
-        if ((MustWait(car, next, toEnd) ?? (onward is null ? null : MustWait(car, onward, toEnd + next.Length + Lanes.Lanes[next.To].Length))) is CarActivity why)
+        // shortcut: two lights around a link too short to hold a car aren't timed together, so cars go by the first one; revisit with coordination (v2).
+        // A car waiting in the box blocks its whole lane.
+        if ((cars.Any(o => o.WaitInBoxAt is not null && o.Reserved?.From == lane.Id) ? CarActivity.Yielding
+            : MustWait(car, next, toEnd) ?? (onward is null ? null : MustWait(car, onward, toEnd + next.Length + Lanes.Lanes[next.To].Length))) is CarActivity why)
         {
-            // Waiting for an oncoming gap to turn left: an inconsiderate driver may pull into the box to wait.
-            if (why == CarActivity.WaitingForGap && next.Turn == Turn.Left && !stopSign && !car.PullInRolled)
+            bool light = next.Phase is not null;
+            // Waiting for an oncoming gap to turn left: at a light the driver pulls into the box to wait, elsewhere only
+            // an inconsiderate one may.
+            if (why == CarActivity.WaitingForGap && next.Turn == Turn.Left && !stopSign && (light || !car.PullInRolled))
             {
                 car.PullInRolled = true;
-                if (Chance(car, Trait.Inconsideration, 1) && MustWait(car, next, toEnd, ignoreOncoming: true) is null && BoxSpot(next) is float spot)
+                if ((light || Chance(car, Trait.Inconsideration, 1)) && MustWait(car, next, toEnd, ignoreOncoming: true) is null && BoxSpot(next) is float spot)
                 {
                     Commit(car, next);
                     car.WaitInBoxAt = spot;
                     return null;
                 }
             }
+            // No room on the far side of a light: an inconsiderate driver may enter anyway and block the box.
+            if (light && why == CarActivity.WaitingForRoom && !car.BlockBoxRolled)
+            {
+                car.BlockBoxRolled = true;
+                if (Chance(car, Trait.Inconsideration, 1))
+                {
+                    Commit(car, next);
+                    return null;
+                }
+            }
+            if (LightOf(next) == SignalLight.Red)
+                car.YellowChoice = YellowChoice.Stop; // it was going to run the light, but can't get in
             (car.Doing, car.ClearSince) = (why, null);
             if (why != CarActivity.WavingOut)
                 car.WaitingSince ??= SimTimeSeconds;
@@ -633,9 +718,50 @@ public sealed class Simulation
         return null;
     }
 
+    /// <summary>What the car does at a yellow or red it stops for, or on a green it hasn't started up for yet; null when
+    /// the light lets it go on (MILESTONE_7A sections 4.4 and 4.5).</summary>
+    CarActivity? LightStop(Car car, Connector next, SignalController signal, int phase, float toLine)
+    {
+        double now = SimTimeSeconds;
+        bool looking = now >= car.BlankUntil;
+        SignalLight light = signal.LightOf(phase);
+        if (light == SignalLight.Green)
+        {
+            car.YellowChoice = null;
+            if (!car.StoppedForLight)
+                return null;
+            if (!looking || now - (car.ClearSince ??= now) < car.Params.StopPause)
+                return CarActivity.Hesitating;
+            (car.StoppedForLight, car.ClearSince) = (false, null);
+            return null;
+        }
+        if (light == SignalLight.Yellow && car.YellowChoice is null && !car.StoppedForLight && (!looking || signal.Elapsed < car.Params.ReactionTime))
+            return null; // hasn't noticed yet
+        car.YellowChoice ??= ChooseAtYellow(car, next, toLine, (float)signal.SecondsToRed(phase));
+        if (car.YellowChoice == YellowChoice.Go)
+            return null;
+        // Whatever it was waiting for on green starts afresh on the next one.
+        (car.WaitingSince, car.ClearSince, car.BlockBoxRolled) = (null, null, false);
+        car.StoppedForLight |= car.Speed < StoppedSpeed;
+        return light == SignalLight.Yellow ? CarActivity.StoppingForYellow : car.StoppedForLight ? CarActivity.StoppedAtRed : CarActivity.StoppingAtRed;
+    }
+
+    /// <summary>Go if stopping would take harder braking than the driver likes for a yellow and it expects to get there
+    /// before the red is older than the driver would run, or if the car can't stop at all.</summary>
+    YellowChoice ChooseAtYellow(Car car, Connector next, float toLine, float toRed)
+    {
+        DriverParams p = car.Params;
+        float misjudged = p.GapError > 0 ? 0.75f * p.GapError * (2 * driverRandom.NextSingle() - 1) : 0;
+        float braking = car.Speed * car.Speed / (2 * MathF.Max(toLine * (1 + misjudged), 0.1f));
+        float lineSpeed = MathF.Min(car.Speed, next.MaxSpeed * p.CornerSpeed); // slower for a turn
+        bool inTime = toLine <= (toRed + p.RedRunSeconds) * (car.Speed + lineSpeed) / 2;
+        return braking > p.YellowBrake && inTime || braking > p.MaxBraking ? YellowChoice.Go : YellowChoice.Stop;
+    }
+
     /// <summary>Committed: others now see the connector as taken, and this junction's decisions are forgotten.</summary>
     static void Commit(Car car, Connector next) =>
-        (car.Reserved, car.WaitingSince, car.ClearSince, car.StopDone, car.GapJudgement, car.PullInRolled, car.WaveRolled) = (next, null, null, false, null, false, false);
+        (car.Reserved, car.WaitingSince, car.ClearSince, car.StopDone, car.GapJudgement, car.PullInRolled, car.WaveRolled, car.BlockBoxRolled, car.StoppedForLight) =
+            (next, null, null, false, null, false, false, false, false);
 
     /// <summary>Where a left turner pulling into the box waits: short of the first oncoming path, or null if too close.</summary>
     float? BoxSpot(Connector next) =>
@@ -698,7 +824,14 @@ public sealed class Simulation
             if (cars.Any(o => o != car && Holds(o, other) && (o.WaitInBoxAt is null
                     ? ClearTime(o, other) + car.Params.ClearMargin > arriving && Arriving(o, other) < arriving + (through ??= ClearTime(car, next)) + car.Params.ClearMargin
                     : !Lanes.OppositeLeft(other, next))))
-                return CarActivity.Yielding;
+                return oncoming && next.Phase is not null ? CarActivity.WaitingForGap : CarActivity.Yielding; // a left turner at a light waits for it in the box
+            // Another phase of the light: its cars face red, except one that is about to run it.
+            if (other.Phase != next.Phase)
+            {
+                if (car.YellowChoice != YellowChoice.Go && CarsOn(Lanes.Lanes[other.From]).Any(o => o.YellowChoice == YellowChoice.Go))
+                    return CarActivity.Yielding;
+                continue;
+            }
             int rank = Rank(next), theirs = Rank(other);
             if (theirs < rank || theirs == rank && !stops && Lanes.OppositeLeft(other, next))
                 continue; // they give way to this car
@@ -800,7 +933,8 @@ public sealed class Simulation
     /// moment its way clears), so a queue at a yield sign can't pour out behind the first car that forced its way in;
     /// unless it waits for room in a lane other than `mine`'s: it can't go anyway. When the front car doesn't count,
     /// nothing behind it does either. Between equal ranks (a left turn and oncoming traffic) waiting cars never count,
-    /// or three cars each waiting on the next could lock an uncontrolled junction.
+    /// or three cars each waiting on the next could lock an uncontrolled junction. At a light, once the first car stops
+    /// for the yellow or the light is red, only cars that decided to go count.
     /// </summary>
     float SoonestArrival(Connector other, Connector? mine, float horizon)
     {
@@ -809,6 +943,8 @@ public sealed class Simulation
         Car? front = CarsOn(first).LastOrDefault();
         if (front is { WaitingSince: not null } && (mine is null || front.Doing == CarActivity.WaitingForRoom && other.To != mine.To))
             return soonest;
+        SignalLight? light = LightOf(other);
+        bool closed = light == SignalLight.Red || light == SignalLight.Yellow && CarsOn(first).Any(o => o.YellowChoice == YellowChoice.Stop);
         var queue = new Queue<(Segment Segment, float ToLine)>([(first, first.Length)]); // ToLine: segment start to the line
         var seen = new HashSet<Segment>();
         while (queue.TryDequeue(out var item))
@@ -817,7 +953,7 @@ public sealed class Simulation
             if (!seen.Add(segment))
                 continue;
             foreach (Car o in CarsOn(segment))
-                if ((o.WaitingSince is null || o == front) && IndexOf(o.Route, other) > o.RouteIndex)
+                if ((o.WaitingSince is null || o == front) && (!closed || o.YellowChoice == YellowChoice.Go) && IndexOf(o.Route, other) > o.RouteIndex)
                     soonest = MathF.Min(soonest, (toLine - o.Distance) / MathF.Max(o.Speed, MinEstimateSpeed));
             if (toLine >= reach)
                 continue;
@@ -899,6 +1035,7 @@ public sealed class Simulation
         if (car.LeaderGap is float gap && step > MathF.Max(0, gap))
             (step, speed) = (MathF.Max(0, gap), MathF.Min(speed, car.LeaderSpeed));
         car.Speed = speed;
+        car.StoppedSeconds = speed < StoppedSpeed ? car.StoppedSeconds + dt : 0;
 
         float from = car.Distance, to = from + step;
         while (true)

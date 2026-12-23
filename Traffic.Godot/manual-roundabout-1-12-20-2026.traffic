@@ -166,6 +166,8 @@
       "type": "OneWay",
       "width": 7.9248,
       "oneWayLanes": 2,
+      "pocketsAtB": "Right",
+      "pocketLength": 45.72,
       "signAtB": "Stop"
     },
     {
@@ -185,7 +187,9 @@
       "curveX": 117.5004,
       "curveY": 18.288,
       "type": "TwoLane",
-      "width": 14.6304
+      "width": 14.6304,
+      "pocketsAtA": "Right",
+      "pocketLength": 45.72
     },
     {
       "id": 12,
@@ -196,6 +200,8 @@
       "type": "OneWay",
       "width": 7.9248,
       "oneWayLanes": 2,
+      "pocketsAtB": "Right",
+      "pocketLength": 76.200005,
       "signAtB": "Stop"
     },
     {
@@ -204,16 +210,6 @@
       "b": 10,
       "curveX": 82.6008,
       "curveY": -28.956003,
-      "type": "OneWay",
-      "width": 7.9248,
-      "oneWayLanes": 2
-    },
-    {
-      "id": 18,
-      "a": 12,
-      "b": 13,
-      "curveX": -46.13742,
-      "curveY": 1.3303318,
       "type": "OneWay",
       "width": 7.9248,
       "oneWayLanes": 2
@@ -246,6 +242,8 @@
       "curveY": 18.287996,
       "type": "TwoLane",
       "width": 14.6304,
+      "pocketsAtB": "Right",
+      "pocketLength": 45.72,
       "signAtA": "Yield"
     },
     {
@@ -256,7 +254,9 @@
       "curveY": 38.175545,
       "type": "OneWay",
       "width": 7.9248,
-      "oneWayLanes": 2
+      "oneWayLanes": 2,
+      "pocketsAtB": "Right",
+      "pocketLength": 45.72
     },
     {
       "id": 25,
@@ -267,6 +267,16 @@
       "type": "OneWay",
       "width": 7.9248,
       "oneWayLanes": 2
+    },
+    {
+      "id": 26,
+      "a": 12,
+      "b": 13,
+      "curveX": -46.71846,
+      "curveY": 0.5442066,
+      "type": "OneWay",
+      "width": 7.9248,
+      "oneWayLanes": 2
     }
   ],
   "signs": [],
@@ -274,17 +284,17 @@
     {
       "trait": "Aggression",
       "enabled": true,
-      "weight": 51
+      "weight": 89
     },
     {
       "trait": "Inconsideration",
       "enabled": true,
-      "weight": 58
+      "weight": 92
     },
     {
       "trait": "RuleBreaking",
       "enabled": true,
-      "weight": 25
+      "weight": 89
     },
     {
       "trait": "Distraction",
@@ -299,7 +309,7 @@
     {
       "trait": "Inexperience",
       "enabled": true,
-      "weight": 25
+      "weight": 8
     },
     {
       "trait": "Impatience",

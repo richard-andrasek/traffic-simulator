@@ -55,7 +55,8 @@ public sealed record DriverParams(
     float SecondsBetweenChanges, float LaneChangeHold,
     float ReactionTime, float MissSignChance, float SameTimeSeconds, float Hesitation, float LetInChance, float Weave,
     float GapFactor, float GapError, float StopSpeed, float StopPause,
-    float CornerSpeed, float DeadlockWait, float ClearMargin, float ChangeGap, float UrgentExtraBraking);
+    float CornerSpeed, float DeadlockWait, float ClearMargin, float ChangeGap, float UrgentExtraBraking,
+    float YellowBrake, float RedRunSeconds);
 
 /// <summary>Drawing scores from the Driver… settings, and turning scores into driving parameters.</summary>
 public static class Personality
@@ -154,7 +155,10 @@ public static class Personality
             DeadlockWait: MathF.Max(1.5f, 8 - 6 * traits[Trait.Impatience] / 100 - 4 * aggression),
             ClearMargin: Math.Clamp(0.5f + 0.6f * inexperience + 0.3f * indecision - 0.5f * aggression - 0.3f * inconsideration, 0.1f, 1.25f),
             ChangeGap: Math.Clamp(1.35f + 0.6f * inexperience + 0.4f * indecision - 1.2f * aggression - 0.8f * inconsideration, 0.3f, 2),
-            UrgentExtraBraking: 2 * (0.4f + aggression + inconsideration));
+            UrgentExtraBraking: 2 * (0.4f + aggression + inconsideration),
+            // MILESTONE_7A section 4.4: brakes at most this hard for a yellow; runs reds at most this old.
+            YellowBrake: Math.Clamp(3 * (1 - 0.3f * aggression - 0.4f * rules + 0.3f * inexperience + 0.2f * indecision), 1.5f, car.MaxBraking),
+            RedRunSeconds: 4 * MathF.Max(0, rules - 0.5f));
     }
 
     public const float HighWordAt = 60, LowWordAt = 10; // MILESTONE_6_A: scores in between get no word (Richard, 2026-12-20)

@@ -35,12 +35,18 @@ public sealed class RoadNetwork
         return leadingIn == 1 || leadingIn == at.Count - 1 ? NodeKind.Flow : NodeKind.Intersection;
     }
 
-    /// <summary>Where stop and yield signs can go: intersections, joints and merges, not road ends or diverges.</summary>
-    public bool TakesJunctionSigns(int nodeId)
+    /// <summary>Where stop and yield signs can go: intersections, joints and merges, not road ends or diverges,
+    /// and not where a traffic light is.</summary>
+    public bool TakesJunctionSigns(int nodeId) => nodes[nodeId].Signal is null && TakesControl(nodeId);
+
+    bool TakesControl(int nodeId)
     {
         var at = RoadsAt(nodeId);
         return at.Count >= 2 && !(at.Count >= 3 && KindOf(nodeId) == NodeKind.Flow && at.Count(id => roads[id].NodeB == nodeId) == 1);
     }
+
+    /// <summary>Traffic lights go on the same Nodes, if any road drives in.</summary>
+    public bool TakesSignal(int nodeId) => TakesControl(nodeId) && ApproachesTo(nodeId).Any();
 
     /// <summary>The roads that drive into the Node: its approaches.</summary>
     public IEnumerable<Road> ApproachesTo(int nodeId) => RoadsAt(nodeId).Select(id => roads[id]).Where(r => r.DrivesInto(nodeId));
@@ -68,7 +74,7 @@ public sealed class RoadNetwork
     {
         var copy = new RoadNetwork { nextNodeId = nextNodeId, nextRoadId = nextRoadId, nextSignId = nextSignId, Version = Version };
         foreach (Node node in nodes.Values)
-            copy.nodes.Add(node.Id, new Node(node.Id, node.Position, node.Elevation) { End = node.End });
+            copy.nodes.Add(node.Id, new Node(node.Id, node.Position, node.Elevation) { End = node.End, Signal = node.Signal });
         foreach (Road road in roads.Values)
             copy.roads.Add(road.Id, road.With(road.Id, road.NodeA, road.NodeB, road.CurvePoint));
         foreach (var (nodeId, list) in roadsAt)
@@ -150,13 +156,20 @@ public sealed class RoadNetwork
 
     /// <summary>After every edit and load. Road ends get default values if they have none (a cul-de-sac's bulb end
     /// the cul-de-sac ones); other Nodes lose theirs. Pockets only stay on ends that are intersections and that the
-    /// road type allows; stop and yield signs only on approaches into Nodes that take them. One-way roads only keep
+    /// road type allows; stop and yield signs only on approaches into Nodes that take them.
+    /// A light goes when its Node stops taking one; its greens reset when its number of phases changes. One-way roads only keep
     /// speed signs for their own direction.</summary>
     internal void Normalize()
     {
         foreach (Node node in nodes.Values)
+        {
             node.End = KindOf(node.Id) != NodeKind.RoadEnd ? null
                 : node.End ?? (RoadsAt(node.Id) is [int r] && roads[r] is { Type: RoadType.CulDeSac } road && road.NodeB == node.Id ? RoadEnd.CulDeSac : RoadEnd.Default);
+            if (node.Signal is not null && !TakesSignal(node.Id))
+                node.Signal = null;
+            if (node.Signal is not null && SignalPlan.Phases(this, node.Id).Count is var phases && phases != node.Signal.Greens.Count)
+                node.Signal = SignalSettings.Default(phases);
+        }
         foreach (Road road in roads.Values)
         {
             road.PocketsAtA = Allowed(road, road.NodeA, road.PocketsAtA);

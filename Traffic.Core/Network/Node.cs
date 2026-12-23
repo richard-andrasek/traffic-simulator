@@ -14,6 +14,9 @@ public sealed class Node(int id, Vector2 position, float elevation)
 
     /// <summary>Generator, sink and default speed limit. Set only while the Node is a road end; null otherwise.</summary>
     public RoadEnd? End { get; internal set; }
+
+    /// <summary>The traffic light controlling this intersection; null without one.</summary>
+    public SignalSettings? Signal { get; internal set; }
 }
 
 /// <summary>Flow: a joint between two roads, or where one-way roads merge (several in, one out) or diverge

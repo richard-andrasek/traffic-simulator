@@ -5,6 +5,8 @@ using Traffic.Core;
 public partial class LeftToolbar : PanelContainer
 {
     const float MinLaneWidthFeet = 9;
+    const float Gravity = 9.81f; // m/s²
+    const float DriverInfoScale = 0.65f; // of the normal text size, so the panel fits on the screen
     static readonly Color WarningColor = new(1f, 0.6f, 0.2f);
 
     Main main = null!;
@@ -14,12 +16,16 @@ public partial class LeftToolbar : PanelContainer
 
     VBoxContainer roadTypes = null!, roadProperties = null!, nodeProperties = null!, roadEnd = null!, signProperties = null!, carProperties = null!;
     VBoxContainer oneWayOnly = null!, culDeSacOnly = null!, pocketSection = null!;
-    Button selectButton = null!, signButton = null!, stopButton = null!, yieldButton = null!, deleteNodeButton = null!;
+    Button selectButton = null!, signButton = null!, stopButton = null!, yieldButton = null!, lightButton = null!, deleteNodeButton = null!;
     VBoxContainer approaches = null!, approachRows = null!;
     Label controlLabel = null!;
+    VBoxContainer lightSection = null!, phaseRows = null!;
+    Label cycleLabel = null!, lightNow = null!;
+    readonly List<(Label Mark, Label Name, SpinBox Green, Label Times)> phases = [];
+    string shownPhases = "";
     static readonly string[] Compass = ["E", "SE", "S", "SW", "W", "NW", "N", "NE"]; // from +x, turning toward +y (down)
     readonly List<Button> drawButtons = [];
-    Label laneWarning = null!, roadRefusal = null!, nodeKindLabel = null!, nodeRoadsLabel = null!, endCounters = null!, endNote = null!;
+    Label roadLength = null!, laneWarning = null!, roadRefusal = null!, nodeKindLabel = null!, nodeRoadsLabel = null!, endCounters = null!, endNote = null!;
     Label carSpecs = null!, driverInfo = null!, carNow = null!;
     CheckButton follow = null!;
     readonly (Label Name, ProgressBar Bar, Label Value)[] traitRows = new (Label, ProgressBar, Label)[Personality.All.Length];
@@ -49,6 +55,7 @@ public partial class LeftToolbar : PanelContainer
         signButton = ToolButton("Speed limit", tools, EditorTool.PlaceSign);
         stopButton = ToolButton("Stop sign", tools, EditorTool.PlaceStop);
         yieldButton = ToolButton("Yield sign", tools, EditorTool.PlaceYield);
+        lightButton = ToolButton("Traffic light", tools, EditorTool.PlaceLight);
         var snap = new CheckBox { Text = "Snap", ButtonPressed = State.SnapEnabled, FocusMode = FocusModeEnum.None };
         snap.Toggled += on => State.SnapEnabled = on;
         roadTypes.AddChild(snap);
@@ -60,6 +67,7 @@ public partial class LeftToolbar : PanelContainer
             typeBox.AddItem(RoadTypes.Name(type));
         typeBox.ItemSelected += index => EditRoad(road => NetworkEditor.SetRoadType(Network, road, Types[index]));
         roadProperties.AddChild(typeBox);
+        roadLength = AddLabel(roadProperties);
         widthBox = AddSpinBox(roadProperties, "Width (ft)", NetworkEditor.MinRoadWidthFeet, NetworkEditor.MaxRoadWidthFeet, 1,
             feet => EditRoad(road => NetworkEditor.SetRoadWidth(Network, road, Units.FeetToMeters(feet))));
         laneWarning = AddLabel(roadProperties, $"Lanes under {MinLaneWidthFeet} ft");
@@ -121,6 +129,15 @@ public partial class LeftToolbar : PanelContainer
         approaches.AddChild(signButtons);
         AddButton(signButtons, "All-way stop", () => NetworkEditor.SetAllApproaches(Network, State.SelectedNode!.Value, JunctionSign.Stop));
         AddButton(signButtons, "Clear signs", () => NetworkEditor.SetAllApproaches(Network, State.SelectedNode!.Value, JunctionSign.None));
+        lightSection = new VBoxContainer();
+        nodeProperties.AddChild(lightSection);
+        AddLabel(lightSection, "Control: Traffic light (fixed)");
+        cycleLabel = AddLabel(lightSection);
+        AddLabel(lightSection, "PHASES");
+        phaseRows = new VBoxContainer();
+        lightSection.AddChild(phaseRows);
+        lightNow = AddLabel(lightSection);
+        AddButton(lightSection, "Remove light", () => NetworkEditor.SetSignal(Network, State.SelectedNode!.Value, false));
         roadEnd = new VBoxContainer();
         nodeProperties.AddChild(roadEnd);
         endNote = AddLabel(roadEnd);
@@ -167,6 +184,7 @@ public partial class LeftToolbar : PanelContainer
             traitRows[(int)trait] = (name, bar, AddLabel(traits));
         }
         driverInfo = AddLabel(carProperties);
+        driverInfo.AddThemeFontSizeOverride("font_size", Mathf.RoundToInt(DriverInfoScale * driverInfo.GetThemeFontSize("font_size")));
         AddLabel(carProperties, "NOW");
         carNow = AddLabel(carProperties);
         AddButton(carProperties, "Remove car", () =>
@@ -193,6 +211,14 @@ public partial class LeftToolbar : PanelContainer
         {
             var stats = main.Simulation.StatsAt(State.SelectedNode!.Value);
             endCounters.Text = $"Generated {stats.Generated}\nAbsorbed {stats.Absorbed}\nWaiting {stats.Waiting}";
+        }
+        if (lightSection.IsVisibleInTree() && main.Simulation.Signals.TryGetValue(State.SelectedNode!.Value, out SignalController? light) && light.Phase < phases.Count)
+        {
+            bool held = main.Simulation.Lanes.Signals[State.SelectedNode!.Value][light.Phase].Roads.Count == 0;
+            string interval = light.Interval switch { SignalInterval.Green => held ? "red" : "green", SignalInterval.Yellow => "yellow", _ => "all-red" };
+            lightNow.Text = $"Now: phase {light.Phase + 1} {interval}, {Math.Ceiling(light.SecondsLeft):0} s left";
+            for (int i = 0; i < phases.Count; i++)
+                phases[i].Mark.Text = i == light.Phase ? "▶" : "";
         }
         if (carProperties.IsVisibleInTree() && main.Simulation.Cars.FirstOrDefault(c => c.Id == State.SelectedCar) is Car car)
             ShowCar(car);
@@ -221,9 +247,11 @@ public partial class LeftToolbar : PanelContainer
             + $"Desired speed  {(p.SpeedFactor - 1) * 100:+0;-0;+0}% of limit\n"
             + $"Accel / brake  {p.MaxAcceleration / specs.MaxAcceleration:0%} / {p.ComfortableBraking / specs.MaxBraking:0%} used\n"
             + $"Gap needed  ×{p.GapFactor:0.00}\n"
-            + (Units.MetersPerSecondToMph(p.StopSpeed) >= 3 ? $"Rolls stops at {Mph(p.StopSpeed)} mph" : $"Stops at {Units.MetersPerSecondToMph(p.StopSpeed):0.0} mph, pauses {p.StopPause:0.0} s");
+            + (Units.MetersPerSecondToMph(p.StopSpeed) >= 3 ? $"Rolls stops at {Mph(p.StopSpeed)} mph" : $"Stops at {Units.MetersPerSecondToMph(p.StopSpeed):0.0} mph, pauses {p.StopPause:0.0} s")
+            + $"\nStops for yellow up to {p.YellowBrake / Gravity:0.00} g"
+            + (p.RedRunSeconds > 0 ? $"\nRuns reds up to {p.RedRunSeconds:0.0} s old" : "");
         string motion = car.Speed < 0.1f && car.Acceleration <= 0 ? "Stopped" : car.Acceleration > 0.2f ? "Accelerating" : car.Acceleration < -0.2f ? "Braking" : "Steady";
-        carNow.Text = $"Speed {Mph(car.Speed)} mph   {motion}\n"
+        carNow.Text = $"Speed {Mph(car.Speed)} mph   {motion}\nWaiting time  {car.StoppedSeconds:0} s\n"
             + $"Thinks limit {Mph(car.RememberedLimit)} (actual {Mph(car.ActualLimit)})\nDoing: {Describe(car.Doing)}\n"
             + $"From: Node {car.Origin}   To: Node {car.Destination}";
     }
@@ -266,6 +294,7 @@ public partial class LeftToolbar : PanelContainer
         signButton.SetPressedNoSignal(State.Tool == EditorTool.PlaceSign);
         stopButton.SetPressedNoSignal(State.Tool == EditorTool.PlaceStop);
         yieldButton.SetPressedNoSignal(State.Tool == EditorTool.PlaceYield);
+        lightButton.SetPressedNoSignal(State.Tool == EditorTool.PlaceLight);
 
         Network.Roads.TryGetValue(State.SelectedRoad ?? 0, out Road? road);
         Network.Signs.TryGetValue(State.SelectedSign ?? 0, out SpeedSign? sign);
@@ -282,6 +311,7 @@ public partial class LeftToolbar : PanelContainer
         {
             roadRefusal.Text = "";
             typeBox.Select(Array.IndexOf(Types, road.Type));
+            roadLength.Text = $"Length  {Units.MetersToFeet(Network.CurveOf(road.Id).Length):0} ft";
             float widthFeet = Units.MetersToFeet(road.Width);
             widthBox.SetValueNoSignal(Math.Round(widthFeet));
             laneWarning.Visible = widthFeet / RoadTypes.LaneCount(road) < MinLaneWidthFeet;
@@ -308,11 +338,12 @@ public partial class LeftToolbar : PanelContainer
             nodeKindLabel.Text = Network.KindOf(nodeId) switch
             {
                 NodeKind.RoadEnd => "Road end",
-                NodeKind.Flow => Network.RoadsAt(nodeId).Count == 2 ? "Joint" : Network.TakesJunctionSigns(nodeId) ? "Merge" : "Diverge",
+                NodeKind.Flow => Network.RoadsAt(nodeId).Count == 2 ? "Joint" : Network.TakesSignal(nodeId) ? "Merge" : "Diverge",
                 _ => "Intersection",
             };
             nodeRoadsLabel.Text = $"Roads: {Network.RoadsAt(nodeId).Count}";
             ShowApproaches(nodeId);
+            ShowLight(nodeId);
             RoadEnd? end = Network.Nodes[nodeId].End;
             roadEnd.Visible = end is not null;
             if (end is not null)
@@ -338,7 +369,7 @@ public partial class LeftToolbar : PanelContainer
     void ShowApproaches(int nodeId)
     {
         approaches.Visible = Network.TakesJunctionSigns(nodeId);
-        State.HighlightedApproach = null;
+        State.HighlightedApproaches = [];
         foreach (var row in approachRows.GetChildren())
             row.QueueFree();
         if (!approaches.Visible)
@@ -348,11 +379,9 @@ public partial class LeftToolbar : PanelContainer
         controlLabel.Text = "Control: " + (signed == 0 ? "Uncontrolled" : Network.IsAllWayStop(nodeId) ? "All-way stop" : $"Signs on {signed} of {roads.Count}");
         foreach (Road road in roads)
         {
-            var direction = Network.DirectionFrom(road.Id, nodeId); // where the road leaves the Node: where its traffic comes from
-            int point = Mathf.PosMod(Mathf.RoundToInt(Mathf.Atan2(direction.Y, direction.X) / (Mathf.Pi / 4)), 8);
             var row = new HBoxContainer();
             approachRows.AddChild(row);
-            AddLabel(row, $"From {Compass[point],-2} (road {road.Id})").SizeFlagsHorizontal = SizeFlags.ExpandFill;
+            AddLabel(row, $"From {ComesFrom(road.Id, nodeId),-2} (road {road.Id})").SizeFlagsHorizontal = SizeFlags.ExpandFill;
             var choice = new OptionButton { FocusMode = FocusModeEnum.None };
             foreach (JunctionSign sign in Enum.GetValues<JunctionSign>())
                 choice.AddItem(sign.ToString());
@@ -360,10 +389,64 @@ public partial class LeftToolbar : PanelContainer
             int roadId = road.Id;
             choice.ItemSelected += index => NetworkEditor.SetJunctionSign(Network, roadId, nodeId, (JunctionSign)(int)index);
             row.AddChild(choice);
-            row.MouseEntered += () => State.HighlightedApproach = (roadId, nodeId);
-            row.MouseExited += () => State.HighlightedApproach = null;
-            row.MouseFilter = MouseFilterEnum.Pass;
+            HighlightOnHover(row, [(roadId, nodeId)]);
         }
+    }
+
+    /// <summary>The compass point an approach's traffic comes from: where its road leaves the Node.</summary>
+    string ComesFrom(int roadId, int nodeId)
+    {
+        var direction = Network.DirectionFrom(roadId, nodeId);
+        return Compass[Mathf.PosMod(Mathf.RoundToInt(Mathf.Atan2(direction.Y, direction.X) / (Mathf.Pi / 4)), 8)];
+    }
+
+    void HighlightOnHover(Control row, IReadOnlyList<(int Road, int Node)> approachesOfRow)
+    {
+        row.MouseEntered += () => State.HighlightedApproaches = approachesOfRow;
+        row.MouseExited += () => State.HighlightedApproaches = [];
+        row.MouseFilter = MouseFilterEnum.Pass;
+    }
+
+    /// <summary>The light's cycle and one row per phase. Rows are only rebuilt for other phases, so a green being edited
+    /// keeps its box.</summary>
+    void ShowLight(int nodeId)
+    {
+        lightSection.Visible = Network.Nodes[nodeId].Signal is not null;
+        if (Network.Nodes[nodeId].Signal is not SignalSettings signal)
+            return;
+        var plan = LaneGraph.Build(Network).Signals[nodeId]; // Simulation.Lanes may be one edit behind
+        string key = nodeId + ": " + string.Join(" / ", plan.Select(p => string.Join("+", p.Roads)));
+        if (key != shownPhases)
+        {
+            shownPhases = key;
+            phases.Clear();
+            foreach (var old in phaseRows.GetChildren())
+                old.QueueFree();
+            for (int i = 0; i < plan.Count; i++)
+            {
+                int phase = i;
+                var row = new VBoxContainer();
+                phaseRows.AddChild(row);
+                var title = new HBoxContainer();
+                row.AddChild(title);
+                Label mark = AddLabel(title), name = AddLabel(title);
+                mark.CustomMinimumSize = new Vector2(16, 0);
+                var line = new HBoxContainer();
+                row.AddChild(line);
+                SpinBox green = AddSpinBox(line, plan[i].Roads.Count > 0 ? "Green (s)" : "Red (s)", SignalSettings.MinGreen, SignalSettings.MaxGreen, 1, seconds => NetworkEditor.SetGreen(Network, nodeId, phase, seconds));
+                phases.Add((mark, name, green, AddLabel(row)));
+                HighlightOnHover(row, [.. plan[i].Roads.Select(r => (r, nodeId))]);
+            }
+        }
+        for (int i = 0; i < plan.Count; i++)
+        {
+            bool held = plan[i].Roads.Count == 0;
+            phases[i].Name.Text = $"{i + 1}  {(held ? "Everyone waits" : string.Join(" + ", plan[i].Roads.Select(r => ComesFrom(r, nodeId))))}";
+            phases[i].Green.SetValueNoSignal(signal.Greens[i]);
+            phases[i].Times.Visible = !held;
+            phases[i].Times.Text = $"Yellow {plan[i].Yellow:0.0} s   All-red {plan[i].AllRed:0.0} s";
+        }
+        cycleLabel.Text = $"Cycle: {signal.Greens.Sum() + plan.Sum(p => p.Yellow + p.AllRed):0} s";
     }
 
     VBoxContainer Section(VBoxContainer parent, string? title = null)

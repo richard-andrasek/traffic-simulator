@@ -306,4 +306,60 @@ public class NetworkEditorTests
         Add(net, new RoadAnchor.AtNode(center), Free(-150, -150));
         Assert.Equal(JunctionSign.None, net.Roads[RoadFrom(net, center, -150, -150)].SignInto(center));
     }
+
+    [Fact]
+    public void ALightTakesTheNodeFromItsSigns()
+    {
+        var net = TestMaps.Cross();
+        int center = NodeAt(net, 0, 0), west = NodeAt(net, -200, 0);
+        Assert.Null(SetAllApproaches(net, center, JunctionSign.Stop));
+        Assert.NotNull(SetSignal(net, west, true)); // a road end
+        Assert.Null(SplitRoad(net, RoadFrom(net, center, -200, 0), 0.5f, out int joint));
+        Assert.Null(SetSignal(net, joint, true));
+        Assert.Equal([30, 20], net.Nodes[joint].Signal!.Greens); // green, then everyone waits
+
+        Assert.Null(SetSignal(net, center, true));
+        Assert.Equal([30, 20], net.Nodes[center].Signal!.Greens);
+        Assert.All(net.RoadsAt(center), id => Assert.Equal(JunctionSign.None, net.Roads[id].SignInto(center)));
+        Assert.NotNull(SetAllApproaches(net, center, JunctionSign.Stop));
+        Assert.NotNull(SetJunctionSign(net, RoadFrom(net, center, 200, 0), center, JunctionSign.Yield));
+
+        Assert.Null(SetSignal(net, center, false));
+        Assert.Null(SetAllApproaches(net, center, JunctionSign.Stop));
+    }
+
+    [Fact]
+    public void GreensAreCheckedAndResetWhenThePhasesChange()
+    {
+        var net = TestMaps.Cross();
+        int center = NodeAt(net, 0, 0);
+        Assert.Null(SetSignal(net, center, true));
+        Assert.Null(SetGreen(net, center, 0, 50));
+        Assert.Null(SetSignal(net, center, true)); // already there: kept
+        Assert.NotNull(SetGreen(net, center, 0, 4));
+        Assert.NotNull(SetGreen(net, center, 0, 121));
+        Assert.NotNull(SetGreen(net, center, 2, 30));
+        Assert.Equal([50, 20], net.Nodes[center].Signal!.Greens);
+
+        Add(net, new RoadAnchor.AtNode(center), Free(150, 150));
+        Assert.Equal([30, 20, 20], net.Nodes[center].Signal!.Greens);
+        foreach (int road in net.RoadsAt(center).Take(3).ToList())
+            Assert.Null(DeleteRoad(net, road));
+        Assert.Equal([30, 20], net.Nodes[center].Signal!.Greens); // a joint now
+        Assert.Null(DeleteRoad(net, net.RoadsAt(center)[0]));
+        Assert.Null(net.Nodes[center].Signal); // a road end now
+    }
+
+    [Fact]
+    public void LightsGoOnMergesButNotOnDiverges()
+    {
+        var net = new RoadNetwork();
+        Assert.Null(AddRoad(net, Free(0, 0), Free(200, 0), out _, RoadType.OneWay));
+        Assert.Null(AddRoad(net, new RoadAnchor.AtNode(NodeAt(net, 200, 0)), Free(400, 0), out _, RoadType.OneWay));
+        Assert.Null(AddRoad(net, Free(200, 200), new RoadAnchor.AtNode(NodeAt(net, 200, 0)), out _, RoadType.OneWay));
+        Assert.Null(AddRoad(net, new RoadAnchor.AtNode(NodeAt(net, 400, 0)), Free(600, 0), out _, RoadType.OneWay));
+        Assert.Null(AddRoad(net, new RoadAnchor.AtNode(NodeAt(net, 400, 0)), Free(400, 200), out _, RoadType.OneWay));
+        Assert.Null(SetSignal(net, NodeAt(net, 200, 0), true));
+        Assert.NotNull(SetSignal(net, NodeAt(net, 400, 0), true));
+    }
 }

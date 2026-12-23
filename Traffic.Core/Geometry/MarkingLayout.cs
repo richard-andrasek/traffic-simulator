@@ -15,6 +15,9 @@ public sealed record PavementDisc(Vector2 Center, float Radius);
 /// <summary>A painted arrow: Left or Right in a turn pocket, Straight for a one-way road's direction.</summary>
 public sealed record PaintedArrow(Vector2 Point, Vector2 Direction, Turn Kind);
 
+/// <summary>Where the light of one lane into a signalized intersection hangs, facing the lane's traffic.</summary>
+public sealed record SignalHead(Vector2 Point, Vector2 Direction, LaneId Lane, int NodeId, int Phase);
+
 /// <summary>Which lines, extra pavement and arrows a road network has, where, and in what color. Views only draw them.</summary>
 public static class MarkingLayout
 {
@@ -26,6 +29,7 @@ public static class MarkingLayout
     const float PocketArrowBack = 20 * Units.MetersPerFoot;      // from the stop line
     const float StopBarWidth = 1 * Units.MetersPerFoot;
     const float StopBarBack = 2 * Units.MetersPerFoot;           // from the end of the lanes
+    const float SignalHeadBack = 5 * Units.MetersPerFoot;        // from the end of the lanes: just behind the stop bar
     const float YieldDash = 2 * Units.MetersPerFoot;
 
     /// <summary>
@@ -78,10 +82,10 @@ public static class MarkingLayout
         return markings;
     }
 
-    /// <summary>A solid white bar across a stop approach's lanes, a dashed one across a yield approach's.</summary>
+    /// <summary>A solid white bar across the lanes of a stop approach or one with a traffic light, a dashed one across a yield approach's.</summary>
     static void StopBars(RoadNetwork network, List<Marking> markings)
     {
-        if (!network.Roads.Values.Any(r => r.SignAtA != JunctionSign.None || r.SignAtB != JunctionSign.None))
+        if (!network.Roads.Values.Any(r => r.SignAtA != JunctionSign.None || r.SignAtB != JunctionSign.None) && network.Nodes.Values.All(n => n.Signal is null))
             return;
         LaneGraph graph = LaneGraph.Build(network);
         foreach (Road road in network.Roads.Values)
@@ -89,7 +93,8 @@ public static class MarkingLayout
             {
                 JunctionSign sign = road.SignInto(node);
                 var lanes = graph.LanesOf(LaneGraph.In(network, road.Id, node));
-                if (sign == JunctionSign.None || lanes.Count == 0)
+                bool light = network.Nodes[node].Signal is not null;
+                if (sign == JunctionSign.None && !light || lanes.Count == 0)
                     continue;
                 float half = LaneWidth(network, lanes[0]) / 2;
                 Vector2 Edge(Lane lane, float side)
@@ -98,12 +103,24 @@ public static class MarkingLayout
                     return point + side * half * new Vector2(-direction.Y, direction.X);
                 }
                 Vector2 from = Edge(lanes[0], -1), to = Edge(lanes[^1], 1), across = to - from;
-                if (sign == JunctionSign.Stop)
+                if (light || sign == JunctionSign.Stop)
                     markings.Add(new([from, to], MarkingColor.White, StopBarWidth));
                 else
                     for (float d = 0; d < across.Length(); d += 2 * YieldDash)
                         markings.Add(new([from + across * (d / across.Length()), from + across * (MathF.Min(d + YieldDash, across.Length()) / across.Length())], MarkingColor.White, StopBarWidth));
             }
+    }
+
+    /// <summary>One signal head per lane into each Node with a light.</summary>
+    public static IEnumerable<SignalHead> SignalHeads(LaneGraph graph)
+    {
+        foreach (var (nodeId, plan) in graph.Signals)
+            for (int phase = 0; phase < plan.Count; phase++)
+                foreach (Lane lane in graph.Lanes.Values.Where(l => l.ToNode == nodeId && plan[phase].Roads.Contains(l.Id.RoadId)))
+                {
+                    var (point, direction) = lane.At(lane.Length - SignalHeadBack);
+                    yield return new(point, direction, lane.Id, nodeId, phase);
+                }
     }
 
     /// <summary>Pocket lanes, which widen the pavement beyond the road's width.</summary>

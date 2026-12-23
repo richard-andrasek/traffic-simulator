@@ -116,4 +116,21 @@ public class MapFileTests
     [InlineData("""[{"trait":"Aggression","enabled":true,"weight":150}]""")]
     public void BadDriverSettingsThrowInvalidData(string drivers) =>
         Assert.Throws<InvalidDataException>(() => MapFile.Load(new MemoryStream(Encoding.UTF8.GetBytes(File(""" "nodes":[],"roads":[]""", drivers)))));
+
+    [Fact]
+    public void LightsRoundTripAndBadGreensAreRefused()
+    {
+        var net = TestMaps.Cross();
+        int center = TestMaps.NodeAt(net, 0, 0);
+        Assert.Null(NetworkEditor.SetSignal(net, center, true));
+        Assert.Null(NetworkEditor.SetGreen(net, center, 1, 45));
+        var stream = new MemoryStream();
+        MapFile.Save(net, TraitSettings.Default, stream);
+        string json = Encoding.UTF8.GetString(stream.ToArray());
+        RoadNetwork Load(string text) => MapFile.Load(new MemoryStream(Encoding.UTF8.GetBytes(text))).Network;
+
+        Assert.Equal([30, 45], Load(json).Nodes[center].Signal!.Greens);
+        Assert.Single(json.Split('\n'), l => l.Contains("\"signal\"")); // only that Node writes one
+        Assert.Throws<InvalidDataException>(() => Load(json.Replace("45", "450")));
+    }
 }

@@ -144,4 +144,18 @@ public class LaneGraphTests
         Assert.InRange(graph.MeetAlong(left, oncomingStraight), 0.1f, left.Length - 0.1f);
         Assert.Contains(left, graph.Into(left.To));
     }
+
+    [Fact]
+    public void ALightGivesConnectorsTheirPhaseAndNoSpeedCap()
+    {
+        var net = Cross();
+        int center = NodeAt(net, 0, 0);
+        Assert.All(LaneGraph.Build(net).ConnectorsAt(center), c => Assert.Null(c.Phase));
+        Assert.Null(NetworkEditor.SetSignal(net, center, true));
+        var graph = LaneGraph.Build(net);
+        Assert.Equal(12, MarkingLayout.SignalHeads(graph).Count() * 3); // one head per approach lane, three ways on from each
+        Connector west = Move(net, graph, West, East), east = Move(net, graph, East, West), north = Move(net, graph, North, South);
+        Assert.Equal((0, 0, 1), (west.Phase, east.Phase, north.Phase));
+        Assert.Equal(float.PositiveInfinity, west.MaxSpeed);
+    }
 }

@@ -67,8 +67,10 @@ public partial class JunctionSignTool : Node2D
 
     public override void _Draw()
     {
-        if (main.State.HighlightedApproach is var (road, node) && Network.Roads.ContainsKey(road) && Network.Nodes.ContainsKey(node))
+        foreach (var (road, node) in main.State.HighlightedApproaches)
         {
+            if (!Network.Roads.ContainsKey(road) || !Network.Nodes.ContainsKey(node))
+                continue;
             RoadCurve curve = Network.CurveOf(road);
             bool intoB = Network.Roads[road].NodeB == node;
             var (first, second) = curve.SplitAt(curve.TAt(intoB ? curve.Length - HighlightLength : HighlightLength));

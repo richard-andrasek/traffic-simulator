@@ -28,7 +28,7 @@ public partial class SelectTool : Node2D
     bool Active => State.Tool == EditorTool.Select;
     float PixelsPerMeter => GetCanvasTransform().X.Length();
 
-    Pick PickUnderMouse() => Picker.At(Network, State.SelectedRoad, GetGlobalMousePosition(), PixelsPerMeter, main.Simulation.Cars);
+    Pick PickUnderMouse() => Picker.At(Network, State.SelectedRoad, GetGlobalMousePosition(), PixelsPerMeter, main.Simulation.Cars, main.Simulation.Lanes);
 
     public override void _Process(double delta)
     {

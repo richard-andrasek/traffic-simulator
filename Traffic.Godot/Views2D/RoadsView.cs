@@ -4,7 +4,7 @@ using Traffic.Core;
 /// <summary>Asphalt, joins and markings. Drawn in world coordinates; redrawn only when the network or zoom changes.</summary>
 public partial class RoadsView : Node2D
 {
-    const float MarkingsMinPixelsPerMeter = 1; // about a mile across a 1600 px window
+    public const float MarkingsMinPixelsPerMeter = 1; // about a mile across a 1600 px window
     const float MinMarkingPixels = 1.5f;       // thinner lines can drop out entirely when rasterized
     static readonly Color Asphalt = new("#2E2E2E");
     static readonly Color WhiteLine = new("#F2F2F2");

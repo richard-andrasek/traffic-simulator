@@ -1,4 +1,4 @@
-[gd_scene load_steps=14 format=3]
+[gd_scene load_steps=15 format=3]
 
 [ext_resource type="Script" path="res://Main.cs" id="1_main"]
 [ext_resource type="Script" path="res://Views2D/GroundView.cs" id="2_ground"]
@@ -11,6 +11,7 @@
 [ext_resource type="Script" path="res://Views2D/CarsView.cs" id="9_cars"]
 [ext_resource type="Script" path="res://Tools/SignTool.cs" id="10_sign"]
 [ext_resource type="Script" path="res://Tools/JunctionSignTool.cs" id="11_junction"]
+[ext_resource type="Script" path="res://Tools/TrafficLightTool.cs" id="12_light"]
 
 [sub_resource type="ButtonGroup" id="SpeedGroup"]
 
@@ -25,6 +26,9 @@ script = ExtResource("4_roads")
 
 [node name="Cars" type="Node2D" parent="."]
 script = ExtResource("9_cars")
+
+[node name="TrafficLightTool" type="Node2D" parent="."]
+script = ExtResource("12_light")
 
 [node name="SelectTool" type="Node2D" parent="."]
 script = ExtResource("5_select")
